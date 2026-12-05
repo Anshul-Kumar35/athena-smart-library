@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Athena — Smart Library &amp; Book Discovery</title>
+  <link rel="icon" type="image/svg+xml" href="/static/assets/athena-logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+
+<body>
+  <!-- Top Navigation Header -->
+  <header class="top-nav">
+    <div class="nav-container">
+      <div class="brand" id="brandHomeBtn" role="button" tabindex="0">
+        <div class="brand-logo-wrap">
+          <img src="/static/assets/athena-logo.svg" alt="Athena Crest Logo" class="brand-logo-img" />
+        </div>
+        <div>
+          <div class="brand-title">Athena</div>
+          <div class="brand-subtitle">Smart Library &amp; Knowledge Hub</div>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Primary Navigation">
+        <button class="nav-tab active" data-tab="catalog">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          </svg>
+          Explore Library
+        </button>
+        <button class="nav-tab" data-tab="recommendations">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path
+              d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
+          </svg>
+          For You
+        </button>
+        <button class="nav-tab" data-tab="management">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+          Manage &amp; Circulation
+          <span class="loan-pill" id="navActiveLoansPill">0</span>
+        </button>
+      </nav>
+
+      <div class="nav-actions">
+        <button class="theme-toggle-btn" id="themeToggleBtn" title="Switch Dark / Light Mode"
+          aria-label="Toggle Dark Mode">
+          <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+          <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2" />
+            <path d="M12 20v2" />
+            <path d="m4.93 4.93 1.41 1.41" />
+            <path d="m17.66 17.66 1.41 1.41" />
+            <path d="M2 12h2" />
+            <path d="M20 12h2" />
+            <path d="m6.34 17.66-1.41 1.41" />
+            <path d="m19.07 4.93-1.41 1.41" />
+          </svg>
+          <span id="themeToggleLabel">Dark</span>
+        </button>
+        <button class="btn btn-primary btn-sm" id="openAddBookHeaderBtn">
+          + Add Book
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-shell">
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: EXPLORE LIBRARY (ALIVE HERO + VISUAL SPOTLIGHTS + SHELVES)    -->
+    <!-- ===================================================================== -->
+    <section class="tab-panel active" id="panel-catalog">
+      <!-- Animated Hero Showcase with Photography & Floating Book Cards -->
+      <div class="hero-showcase">
+        <div class="hero-orb hero-orb-1" aria-hidden="true"></div>
+        <div class="hero-orb hero-orb-2" aria-hidden="true"></div>
+        <div class="hero-orb hero-orb-3" aria-hidden="true"></div>
+
+        <div class="hero-inner">
+          <div class="hero-text-col">
+            <div class="hero-kicker">
+              <span class="pulse-dot"></span>
+              <span>Engineering • Robotics &amp; AI • Bestselling Series • Research</span>
+            </div>
+            <h1>Where timeless stories meet next-gen engineering.</h1>
+            <p>
+              Explore 300+ curated titles spanning Robotics &amp; AI textbooks, IEEE research papers, iconic fantasy
+              series, horror classics, and gripping fiction.
+            </p>
+
+            <!-- Sleek Search Bar -->
+            <div class="hero-search-bar">
+              <div class="search-input-wrap">
+                <svg class="search-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  stroke-width="2">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                </svg>
+                <input type="text" id="catalogSearchInput" placeholder="Search Robotics, AI, Harry Potter, Horror…"
+                  autocomplete="off" />
+                <button class="clear-input-btn hidden" id="catalogClearBtn" title="Clear search">&times;</button>
+              </div>
+
+              <select id="catalogSearchAlgo" class="select-control search-mode-select" title="Search Algorithm">
+                <option value="bst">AVL Tree Search (BST)</option>
+                <option value="binary">Binary Search</option>
+                <option value="jump">Jump Search (√n)</option>
+                <option value="linked_list">Linked List</option>
+                <option value="linear">Linear Scan</option>
+                <option value="python_builtin">Python Built-in</option>
+              </select>
+
+              <button class="btn btn-primary" id="catalogSearchBtn">Search</button>
+              <button class="btn btn-secondary" id="compareSearchTimesHeroBtn" type="button" title="Compare search execution time across all algorithms">
+                ⏱ Compare Times
+              </button>
+            </div>
+
+            <!-- Live Animated Counters -->
+            <div class="hero-stats-inline">
+              <div class="inline-stat-chip">
+                <strong id="statTotalTitles">—</strong>
+                <span>Books &amp; Papers</span>
+              </div>
+              <div class="inline-stat-chip">
+                <strong class="emerald-text" id="statAvailableCopies">—</strong>
+                <span>Copies Ready</span>
+              </div>
+              <div class="inline-stat-chip">
+                <strong id="statCategoriesCount">—</strong>
+                <span>Curated Collections</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Visual Stage: Real Library Backdrop + Floating Animated Covers -->
+          <div class="hero-visual-stage">
+            <div class="stage-photo-frame">
+              <img src="/static/assets/banners/library_hall.jpg" alt="Athena Grand Library Hall" class="stage-bg-img" />
+              <div class="stage-gradient-overlay"></div>
+              <div class="stage-caption">
+                <img src="/static/assets/athena-logo.svg" alt="" width="26" height="26" />
+                <span>Athena Digital &amp; Print Archive</span>
+              </div>
+            </div>
+            <!-- Floating interactive book cards populated dynamically -->
+            <div class="floating-showcase-cards" id="heroFloatingCards"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Visual Collection Spotlight Banners (Interactive Image Cards) -->
+      <div class="spotlight-strip" id="spotlightStrip">
+        <div class="spotlight-card" data-jump-cat="Robotics & Autonomous Systems">
+          <img src="/static/assets/banners/robotics_ai.jpg" alt="Robotics and AI" loading="lazy" />
+          <div class="spotlight-overlay">
+            <span class="spotlight-tag">Engineering Special</span>
+            <h3>Robotics &amp; Autonomous</h3>
+            <span class="spotlight-cta">Explore Shelf &rarr;</span>
+          </div>
+        </div>
+
+        <div class="spotlight-card" data-jump-cat="Artificial Intelligence & ML">
+          <img src="/static/assets/banners/research_books.jpg" alt="AI and Machine Learning" loading="lazy" />
+          <div class="spotlight-overlay">
+            <span class="spotlight-tag">Core Specialization</span>
+            <h3>Artificial Intelligence &amp; ML</h3>
+            <span class="spotlight-cta">Explore Shelf &rarr;</span>
+          </div>
+        </div>
+
+        <div class="spotlight-card" data-jump-cat="Popular Book Series">
+          <img src="/static/assets/banners/series_magic.jpg" alt="Popular Book Series" loading="lazy" />
+          <div class="spotlight-overlay">
+            <span class="spotlight-tag">Reader Favorites</span>
+            <h3>Popular Book Series</h3>
+            <span class="spotlight-cta">Explore Shelf &rarr;</span>
+          </div>
+        </div>
+
+        <div class="spotlight-card" data-jump-cat="Research Papers">
+          <img src="/static/assets/banners/library_hall.jpg" alt="IEEE and Peer Reviewed Papers" loading="lazy" />
+          <div class="spotlight-overlay">
+            <span class="spotlight-tag">IEEE &amp; Journals</span>
+            <h3>Research Papers</h3>
+            <span class="spotlight-cta">Explore Shelf &rarr;</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Category Navigation Strip (Rating Index Tablet Removed as Requested) -->
+      <div class="browse-bar" id="browseBarAnchor">
+        <div class="category-pills" id="catalogCategoryPills"></div>
+
+        <div class="browse-controls-right">
+          <label class="checkbox-pill">
+            <input type="checkbox" id="catalogAvailableOnly" />
+            <span>In Stock Only</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Active Category / Search Header with Live Query Execution Time -->
+      <div class="focused-view-bar hidden" id="focusedViewBar">
+        <button class="btn btn-ghost btn-sm" id="backToShelvesBtn">
+          &larr; Back to All Shelves
+        </button>
+        <div class="focused-title-group">
+          <h2 id="focusedViewHeading">Category</h2>
+          <span class="focused-count" id="focusedViewCount"></span>
+        </div>
+
+        <div class="focused-right-controls">
+          <div class="search-timing-pill hidden" id="searchTimingPill">
+            <span class="timing-dot"></span>
+            <strong id="timingAlgoLabel">AVL BST</strong>
+            <span>•</span>
+            <strong class="timing-us" id="timingElapsedLabel">0.0 µs</strong>
+            <span class="timing-comp" id="timingCompLabel">(0 steps)</span>
+            <button type="button" class="timing-compare-link" id="toggleBenchmarkDrawerBtn">Compare All &darr;</button>
+          </div>
+
+          <select id="catalogSortSelect" class="select-control select-sm">
+            <option value="bst_inorder">Sort: Title (A → Z)</option>
+            <option value="rating_desc">Sort: Highest Rated</option>
+            <option value="year_desc">Sort: Newest First</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Interactive Search Timing Comparison Drawer -->
+      <div class="benchmark-drawer card hidden" id="searchBenchmarkDrawer">
+        <div class="card-header-row" style="margin-bottom:0.75rem;">
+          <div>
+            <h3>Search Execution Time Comparison — <span id="benchQueryTitle">Query</span></h3>
+            <p class="card-sub">Averaged over 20 in-memory passes across <strong id="benchTotalIndexed">306</strong> titles (click any row to switch active search engine).</p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-xs" id="closeBenchmarkDrawerBtn">&times; Hide</button>
+        </div>
+        <div class="bench-rows" id="benchmarkRowsContainer"></div>
+      </div>
+
+      <!-- Dynamic Mount: Curated Shelves with "See More" OR Full Category/Search Grid -->
+      <div id="catalogDynamicMount"></div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: PERSONALIZED RECOMMENDATIONS ("FOR YOU")                      -->
+    <!-- ===================================================================== -->
+    <section class="tab-panel" id="panel-recommendations">
+      <div class="section-header">
+        <div>
+          <h2>Recommended For You</h2>
+          <p>Select your engineering specialization, favorite fiction genres, or a reference book to discover tailored
+            picks.</p>
+        </div>
+      </div>
+
+      <div class="rec-mode-switcher">
+        <button class="rec-mode-btn active" data-recmode="preferences">
+          By Specializations &amp; Genres
+        </button>
+        <button class="rec-mode-btn" data-recmode="book">
+          Similar to a Title You Like
+        </button>
+      </div>
+
+      <div class="card rec-builder-card" id="recPreferencesBuilder">
+        <div class="rec-builder-grid">
+          <div>
+            <label class="field-label">Choose Collections</label>
+            <div class="rec-cat-grid" id="recCategorySelector"></div>
+          </div>
+
+          <div>
+            <label class="field-label">Pick Topics &amp; Keywords</label>
+            <div class="keyword-cloud" id="recKeywordCloud"></div>
+            <div class="custom-kw-row">
+              <input type="text" id="recCustomKeywordsInput" class="text-input"
+                placeholder="Type keywords (e.g. robotics, slam, icn, neural networks, horror, magic)…" />
+            </div>
+          </div>
+        </div>
+
+        <div class="rec-controls-footer">
+          <div class="rec-filters-inline">
+            <label class="inline-label">
+              Minimum Rating:
+              <select id="recMinRating" class="select-control select-sm">
+                <option value="0" selected>Any Rating</option>
+                <option value="2.5">2.5+ ★</option>
+                <option value="3.8">3.8+ ★ (Top Rated)</option>
+              </select>
+            </label>
+
+            <label class="checkbox-pill">
+              <input type="checkbox" id="recAvailableOnly" />
+              <span>Available Now</span>
+            </label>
+          </div>
+
+          <div class="rec-btn-group">
+            <button class="btn btn-ghost" id="recResetBtn">Clear All</button>
+            <button class="btn btn-primary" id="recGenerateBtn">Refresh Picks</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card rec-builder-card hidden" id="recBookBuilder">
+        <div class="seed-book-picker">
+          <div class="flex-1">
+            <label class="field-label" for="recSeedBookSelect">Select a Book or Paper from the Library</label>
+            <select id="recSeedBookSelect" class="select-control w-full"></select>
+          </div>
+          <button class="btn btn-primary" id="recRunSeedBookBtn">Find Similar Reads</button>
+        </div>
+        <div id="recSeedBookPreview" class="seed-preview-banner"></div>
+      </div>
+
+      <div class="rec-results-grid mt-20" id="recResultsGrid"></div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 3: LIBRARY MANAGEMENT & STUDENT CIRCULATION                      -->
+    <!-- ===================================================================== -->
+    <section class="tab-panel" id="panel-management">
+      <div class="section-header management-header">
+        <div>
+          <h2>Library Desk &amp; Student Circulation</h2>
+          <p></p>
+        </div>
+        <div class="header-btn-group">
+          <button class="btn btn-secondary" id="openNewBorrowEntryBtn">
+            📖 + New Borrowed Entry
+          </button>
+          <button class="btn btn-ghost" id="openWebImportModalBtn">
+            🌐 Import from Web
+          </button>
+          <button class="btn btn-primary" id="openAddBookMgmtBtn">
+            + Add New Book
+          </button>
+        </div>
+      </div>
+
+      <!-- Student Circulation Ledger Card -->
+      <div class="card mb-24">
+        <div class="card-header-row">
+          <div>
+            <h3>Student Circulation Desk</h3>
+            <p class="card-sub">Track active borrowed books, <code>1BI</code> Student USNs, due dates, and process
+              instant returns.</p>
+          </div>
+          <div style="display:flex; gap:0.65rem; align-items:center; flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" id="openBorrowDeskBtn">
+              + Issue Book to Student
+            </button>
+            <div class="segmented-filter" id="circulationFilterTabs">
+              <button class="seg-btn active" data-status="borrowed">Active Loans</button>
+              <button class="seg-btn" data-status="returned">Returned History</button>
+              <button class="seg-btn" data-status="all">All Records</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Loan #</th>
+                <th>Title &amp; Identifier</th>
+                <th>Student Name</th>
+                <th>Student USN</th>
+                <th>Issued On</th>
+                <th>Due Date</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="circulationTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Complete Catalog Inventory Table (Rating Removed & Wide Single-Line Shelf Column) -->
+      <div class="card">
+        <div class="card-header-row">
+          <div>
+            <h3>Complete Catalog Inventory (<span id="mgmtTotalCount">0</span>)</h3>
+            <p class="card-sub">Full shelf index of books, engineering textbooks, and research papers.</p>
+          </div>
+          <div class="mgmt-filter-wrap">
+            <input type="text" id="mgmtFilterInput" class="text-input input-sm"
+              placeholder="Filter by title, author, shelf, category…" />
+          </div>
+        </div>
+
+        <div class="table-responsive">
+          <table class="data-table inventory-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Title &amp; Author</th>
+                <th>Category</th>
+                <th class="shelf-col-header">Shelf Number</th>
+                <th>Copies</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="mgmtInventoryTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Floating Scroll-to-Top Button -->
+  <button class="scroll-top-fab hidden" id="scrollTopFab" title="Back to top" aria-label="Scroll to top">
+    &uarr;
+  </button>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 1: BOOK / PAPER DETAILS + SIMILAR RECOMMENDATIONS                 -->
+  <!-- ======================================================================= -->
+  <div class="modal-backdrop hidden" id="bookDetailModal">
+    <div class="modal-dialog modal-lg">
+      <button class="modal-close" data-close="bookDetailModal" aria-label="Close">&times;</button>
+      <div id="bookDetailBody"></div>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 2: ADD / EDIT BOOK OR RESEARCH PAPER                              -->
+  <!-- ======================================================================= -->
+  <div class="modal-backdrop hidden" id="bookFormModal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="bookFormTitle">Add New Title</h3>
+        <button class="modal-close" data-close="bookFormModal" aria-label="Close">&times;</button>
+      </div>
+      <form id="bookForm" class="modal-form">
+        <input type="hidden" id="formBookId" />
+        <div class="form-grid-2">
+          <div class="form-group">
+            <label for="formTitle">Title *</label>
+            <input type="text" id="formTitle" class="text-input" required />
+          </div>
+          <div class="form-group">
+            <label for="formAuthor">Author(s) *</label>
+            <input type="text" id="formAuthor" class="text-input" required />
+          </div>
+          <div class="form-group">
+            <label for="formIsbn">ISBN / Paper DOI *</label>
+            <input type="text" id="formIsbn" class="text-input" required />
+          </div>
+          <div class="form-group">
+            <label for="formCategory">Category *</label>
+            <input type="text" id="formCategory" list="categoryDatalist" class="text-input" required />
+            <datalist id="categoryDatalist"></datalist>
+          </div>
+          <div class="form-group">
+            <label for="formYear">Publication Year</label>
+            <input type="number" id="formYear" class="text-input" value="2024" min="1400" max="2030" />
+          </div>
+          <div class="form-group">
+            <label for="formPages">Pages</label>
+            <input type="number" id="formPages" class="text-input" value="320" min="1" max="5000" />
+          </div>
+          <div class="form-group">
+            <label for="formRating">Rating (0.5 – 5.0)</label>
+            <input type="number" id="formRating" class="text-input" step="0.05" min="0.5" max="5" value="4.4" />
+          </div>
+          <div class="form-group">
+            <label for="formShelf">Shelf Number</label>
+            <input type="text" id="formShelf" class="text-input" value="ROB-A-101" />
+          </div>
+          <div class="form-group">
+            <label for="formTotalCopies">Total Copies</label>
+            <input type="number" id="formTotalCopies" class="text-input" min="1" max="50" value="4" />
+          </div>
+          <div class="form-group">
+            <label for="formAvailCopies">Available Copies</label>
+            <input type="number" id="formAvailCopies" class="text-input" min="0" max="50" value="4" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="formPublisher">Publisher / Conference / Journal</label>
+          <input type="text" id="formPublisher" class="text-input" value="MIT Press / IEEE" />
+        </div>
+
+        <div class="form-group">
+          <label for="formCoverUrl">Cover Image URL (Optional)</label>
+          <input type="url" id="formCoverUrl" class="text-input"
+            placeholder="https://covers.openlibrary.org/b/id/...-M.jpg" />
+        </div>
+
+        <div class="form-group">
+          <label for="formKeywords">Keywords (comma-separated) *</label>
+          <input type="text" id="formKeywords" class="text-input"
+            placeholder="robotics, artificial intelligence, kinematics, control" required />
+        </div>
+
+        <div class="form-group">
+          <label for="formDescription">Synopsis / Abstract</label>
+          <textarea id="formDescription" class="text-input" rows="3"></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="bookFormModal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="bookFormSubmitBtn">Save Entry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 3: NEW BORROWED BOOK ENTRY (LIVE AUTOCOMPLETE + AUTO-FILL + 1BI)  -->
+  <!-- ======================================================================= -->
+  <div class="modal-backdrop hidden" id="borrowModal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h3>New Borrowed Book Entry</h3>
+          <p class="card-sub">Start typing a book title to get instant suggestions and auto-fill book details.</p>
+        </div>
+        <button class="modal-close" data-close="borrowModal" aria-label="Close">&times;</button>
+      </div>
+
+      <form id="borrowForm" class="modal-form" autocomplete="off">
+        <input type="hidden" id="borrowBookId" required />
+
+        <!-- Live Autocomplete Book Search Field -->
+        <div class="form-group autocomplete-container">
+          <label for="borrowBookSearchInput">Search &amp; Select Book Title *</label>
+          <input type="text" id="borrowBookSearchInput" class="text-input"
+            placeholder="Start typing book or paper title (e.g. 'Probabilistic Robotics', 'Harry Potter', 'Information-Centric')…"
+            required />
+          <div class="autocomplete-dropdown hidden" id="borrowBookSuggestions"></div>
+        </div>
+
+        <!-- Auto-Filled Book Metadata Grid -->
+        <div class="autofill-panel" id="borrowAutofillPanel">
+          <div class="autofill-header">Auto-Filled Book Information</div>
+          <div class="form-grid-2">
+            <div class="form-group mb-0">
+              <label>Author</label>
+              <input type="text" id="borrowAutoAuthor" class="text-input input-readonly" readonly
+                placeholder="Auto-filled on selection" />
+            </div>
+            <div class="form-group mb-0">
+              <label>Category</label>
+              <input type="text" id="borrowAutoCategory" class="text-input input-readonly" readonly
+                placeholder="Auto-filled on selection" />
+            </div>
+            <div class="form-group mb-0">
+              <label>ISBN / Paper DOI</label>
+              <input type="text" id="borrowAutoIsbn" class="text-input input-readonly" readonly
+                placeholder="Auto-filled on selection" />
+            </div>
+            <div class="form-group mb-0">
+              <label>Shelf &amp; Availability</label>
+              <input type="text" id="borrowAutoShelfStock" class="text-input input-readonly" readonly
+                placeholder="Auto-filled on selection" />
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid-2" style="margin-top:0.95rem;">
+          <div class="form-group">
+            <label for="borrowerName">Student Full Name *</label>
+            <input type="text" id="borrowerName" class="text-input" placeholder="e.g. Aarav Sharma" required />
+          </div>
+
+          <div class="form-group">
+            <label for="borrowDays">Loan Duration</label>
+            <select id="borrowDays" class="select-control w-full">
+              <option value="7">7 Days</option>
+              <option value="14" selected>14 Days (Standard)</option>
+              <option value="30">30 Days (Project / Research)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Student USN with 1BI Prefilled Standard & Branch Quick-Select -->
+        <div class="form-group">
+          <label for="borrowerId">Student USN * <small style="font-weight:400; color:var(--text-muted);">(Standard
+              prefix <code>1BI</code> + Year + Branch + Roll, e.g. <code>1BI25RI007</code> or
+              <code>1BI24CS100</code>)</small></label>
+          <input type="text" id="borrowerId" class="text-input usn-input" value="1BI" placeholder="1BI25RI007"
+            maxlength="12" required />
+          <div class="usn-branch-helper">
+            <span class="helper-label">Quick Branch Prefix:</span>
+            <button type="button" class="usn-chip" data-branch="25RI">1BI25RI</button>
+            <button type="button" class="usn-chip" data-branch="24RI">1BI24RI</button>
+            <button type="button" class="usn-chip" data-branch="24CS">1BI24CS</button>
+            <button type="button" class="usn-chip" data-branch="25CS">1BI25CS</button>
+            <button type="button" class="usn-chip" data-branch="24AI">1BI24AI</button>
+            <button type="button" class="usn-chip" data-branch="24IS">1BI24IS</button>
+            <button type="button" class="usn-chip" data-branch="24EC">1BI24EC</button>
+            <button type="button" class="usn-chip" data-branch="24EI">1BI24EI</button>
+            <button type="button" class="usn-chip" data-branch="24ET">1BI24ET</button>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="borrowModal">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="borrowSubmitBtn">Confirm Issue</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ======================================================================= -->
+  <!-- MODAL 4: LIVE OPEN LIBRARY WEB IMPORTER                                 -->
+  <!-- ======================================================================= -->
+  <div class="modal-backdrop hidden" id="webImportModal">
+    <div class="modal-dialog modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3>Import Book from the Web</h3>
+          <p class="card-sub">Search live Open Library records and import cover art, author &amp; details in one click.
+          </p>
+        </div>
+        <button class="modal-close" data-close="webImportModal" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-form">
+        <div class="web-search-bar">
+          <input type="text" id="webLookupInput" class="text-input flex-1"
+            placeholder="Type any book title, robotics textbook, or series…" />
+          <button type="button" class="btn btn-primary" id="webLookupBtn">Search Web</button>
+        </div>
+        <div id="webLookupResults" class="web-lookup-list">
+          <div class="empty-state-sm">Search above to fetch real books from Open Library.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/static/js/app.js"></script>
+</body>
+
+</html>

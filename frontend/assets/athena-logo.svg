@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="crestBg" x1="12" y1="8" x2="108" y2="114" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="52%" stop-color="#3730a3"/>
+      <stop offset="100%" stop-color="#4f46e5"/>
+    </linearGradient>
+    <linearGradient id="goldTrim" x1="20" y1="10" x2="100" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <linearGradient id="wingGrad" x1="30" y1="28" x2="90" y2="78" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#c7d2fe"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer Rounded Crest Shield -->
+  <rect x="6" y="6" width="108" height="108" rx="28" fill="url(#crestBg)" stroke="url(#goldTrim)" stroke-width="3.5"/>
+  <rect x="13" y="13" width="94" height="94" rx="22" stroke="rgba(253, 230, 138, 0.25)" stroke-width="1.2"/>
+
+  <!-- Subtle Olive Laurel Arcs -->
+  <path d="M24 84C17 69 18 46 29 31" stroke="url(#goldTrim)" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+  <path d="M96 84C103 69 102 46 91 31" stroke="url(#goldTrim)" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+  <circle cx="29" cy="31" r="2.5" fill="#fde68a"/>
+  <circle cx="91" cy="31" r="2.5" fill="#fde68a"/>
+  <circle cx="60" cy="19" r="2.6" fill="#fde68a"/>
+
+  <!-- Stylized Geometric Owl of Athena -->
+  <!-- Ear Tufts / Crown -->
+  <path d="M37 32L49 41L60 35L71 41L83 32L79 52C79 63 70.5 71 60 71C49.5 71 41 63 41 52L37 32Z" fill="url(#wingGrad)"/>
+  <!-- Owl Facial Discs -->
+  <circle cx="49.5" cy="49.5" r="8.2" fill="#1e1b4b" stroke="url(#goldTrim)" stroke-width="2"/>
+  <circle cx="70.5" cy="49.5" r="8.2" fill="#1e1b4b" stroke="url(#goldTrim)" stroke-width="2"/>
+  <!-- Luminous Amber Eyes -->
+  <circle cx="49.5" cy="49.5" r="3.6" fill="#fbbf24"/>
+  <circle cx="70.5" cy="49.5" r="3.6" fill="#fbbf24"/>
+  <circle cx="50.8" cy="48.2" r="1.2" fill="#ffffff"/>
+  <circle cx="71.8" cy="48.2" r="1.2" fill="#ffffff"/>
+  <!-- Golden Diamond Beak -->
+  <polygon points="60,51 55.5,58 60,64.5 64.5,58" fill="url(#goldTrim)"/>
+
+  <!-- Open Illuminated Book Base -->
+  <path d="M28 76C39 74 51 77 60 83C69 77 81 74 92 76V91C81 89 69 92 60 98C51 92 39 89 28 91V76Z" fill="#ffffff"/>
+  <path d="M28 91C39 89 51 92 60 98C69 92 81 89 92 91" stroke="url(#goldTrim)" stroke-width="3" stroke-linecap="round"/>
+  <line x1="60" y1="82" x2="60" y2="98" stroke="#3730a3" stroke-width="2.2" stroke-linecap="round"/>
+</svg>
