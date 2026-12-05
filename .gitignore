@@ -1,0 +1,33 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Local tunnel binary cache & local private PDFs
+.tools/
+frontend/assets/papers/*.pdf
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# SQLite temporary write-ahead / journal files
+*.db-journal
+*.db-wal
+*.db-shm
+
+# IDE & OS metadata
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
