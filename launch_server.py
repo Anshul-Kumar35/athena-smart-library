@@ -118,6 +118,7 @@ def main() -> None:
                     HOST,
                     "--port",
                     str(PORT),
+                    "--reload",
                 ],
                 cwd=str(ROOT_DIR),
             )

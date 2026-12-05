@@ -1808,15 +1808,24 @@ code {
 
 .bench-row {
   display: grid;
-  grid-template-columns: 235px 115px 1fr 110px 105px;
+  grid-template-columns: minmax(255px, max-content) minmax(175px, max-content) minmax(140px, 1fr) minmax(98px, max-content) minmax(88px, max-content);
   align-items: center;
-  gap: 0.85rem;
-  padding: 0.58rem 0.85rem;
+  gap: 1rem;
+  padding: 0.62rem 0.95rem;
   border-radius: 10px;
   border: 1px solid var(--border-light);
   background: var(--bg-elevated);
   cursor: pointer;
   transition: border-color 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
+}
+
+.bench-row > div {
+  min-width: 0;
+}
+
+.bench-row code {
+  display: inline-block;
+  white-space: nowrap;
 }
 
 .bench-row:hover {

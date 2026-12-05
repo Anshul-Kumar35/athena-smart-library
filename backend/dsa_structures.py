@@ -360,7 +360,7 @@ class BookBST:
 
         return {
             "algorithm": "BST Prefix Probe O(log n) + In-Order Subtree Scan",
-            "complexity_time": "O(log n) probe / O(n) substring fallback",
+            "complexity_time": "O(log n) → O(n)",
             "complexity_space": "O(h)",
             "mode": "bst_probe_then_inorder",
             "bst_probe_comparisons": comparisons,
@@ -722,7 +722,7 @@ class ClassicalSearchAlgorithms:
         total_us = elapsed_us + ((time.perf_counter_ns() - t1) / 1000.0)
         return {
             "algorithm": "Binary Search Probe O(log n) + Fallback Scan",
-            "complexity_time": "O(log n) probe / O(n) non-prefix",
+            "complexity_time": "O(log n) → O(n)",
             "complexity_space": "O(1)",
             "mode": "binary_probe_then_scan",
             "binary_probe_comparisons": comparisons,
@@ -814,14 +814,16 @@ class ClassicalSearchAlgorithms:
                 break
             scan_idx += 1
 
-        elapsed_us = (time.perf_counter_ns() - t0) / 1000.0
+        used_fallback = False
         if not results:
             results = [b for b in sorted_books if _match_book_field(b, norm_q, "all")[0]]
             comparisons += n
+            used_fallback = True
 
+        elapsed_us = (time.perf_counter_ns() - t0) / 1000.0
         return {
             "algorithm": "Jump Search (Sorted Block Stride O(√n))",
-            "complexity_time": "O(√n)",
+            "complexity_time": "O(√n) → O(n)" if used_fallback else "O(√n + k)",
             "complexity_space": "O(1)",
             "mode": "jump_search",
             "block_size": step,
@@ -920,14 +922,16 @@ class ClassicalSearchAlgorithms:
         results = sorted_books[idx:hi]
         approx_comp = (math.ceil(math.log2(n + 1)) if n > 0 else 0) + len(results)
 
+        used_fallback = False
         if not results:
             results = [b for b in sorted_books if _match_book_field(b, norm_q, "all")[0]]
             approx_comp += n
+            used_fallback = True
 
         elapsed_us = (time.perf_counter_ns() - t0) / 1000.0
         return {
             "algorithm": "Python Built-in (C bisect / list-comp)",
-            "complexity_time": "O(log n + k) [C]",
+            "complexity_time": "O(log n) → O(n) [C]" if used_fallback else "O(log n + k) [C]",
             "complexity_space": "O(1)",
             "mode": "python_builtin",
             "comparisons": approx_comp,
