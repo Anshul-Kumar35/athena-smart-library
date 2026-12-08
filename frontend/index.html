@@ -9,75 +9,85 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet" />
   <link rel="stylesheet" href="/static/css/styles.css" />
 </head>
 
 <body>
-  <!-- Top Navigation Header -->
-  <header class="top-nav">
+  <!-- Subtle Archival Paper Grain Overlay -->
+  <div class="paper-grain" aria-hidden="true"></div>
+
+  <!-- Top Navigation Header with Scroll Reading Hairline -->
+  <header class="top-nav" id="topNavHeader">
+    <div class="scroll-progress-track" aria-hidden="true">
+      <div class="scroll-progress-bar" id="scrollProgressBar"></div>
+    </div>
+
     <div class="nav-container">
       <div class="brand" id="brandHomeBtn" role="button" tabindex="0">
         <div class="brand-logo-wrap">
           <img src="/static/assets/athena-logo.svg" alt="Athena Crest Logo" class="brand-logo-img" />
         </div>
-        <div>
+        <div class="brand-copy">
           <div class="brand-title">Athena</div>
-          <div class="brand-subtitle">Smart Library &amp; Knowledge Hub</div>
+          <div class="brand-subtitle">Archival Catalog &amp; Discovery Press</div>
         </div>
       </div>
 
-      <nav class="nav-tabs" aria-label="Primary Navigation">
+      <nav class="nav-tabs" id="primaryNavTabs" aria-label="Primary Navigation">
+        <span class="nav-glider" id="navGlider" aria-hidden="true"></span>
         <button class="nav-tab active" data-tab="catalog">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="3" width="7" height="7" rx="1.5" />
-            <rect x="14" y="3" width="7" height="7" rx="1.5" />
-            <rect x="14" y="14" width="7" height="7" rx="1.5" />
-            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a2.5 2.5 0 0 1 0-5H20" />
           </svg>
-          Explore Library
+          <span>Explore Library</span>
         </button>
         <button class="nav-tab" data-tab="recommendations">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path
-              d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z" />
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+            <circle cx="12" cy="12" r="9" />
+            <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
           </svg>
-          For You
+          <span>For You</span>
         </button>
         <button class="nav-tab" data-tab="management">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 20h9" />
-            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M7 8h10M7 12h6M7 16h4" />
           </svg>
-          Manage &amp; Circulation
+          <span>Manage &amp; Circulation</span>
           <span class="loan-pill" id="navActiveLoansPill">0</span>
         </button>
       </nav>
 
       <div class="nav-actions">
+        <button class="btn btn-ghost btn-sm surprise-btn" id="surpriseMeBtn" type="button"
+          title="Discover a random volume from the archive">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="3" />
+            <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" />
+            <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" />
+            <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+          </svg>
+          <span>Surprise Me</span>
+        </button>
+
         <button class="theme-toggle-btn" id="themeToggleBtn" title="Switch Dark / Light Mode"
           aria-label="Toggle Dark Mode">
-          <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          <svg class="icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
           </svg>
-          <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          <svg class="icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2" />
-            <path d="M12 20v2" />
-            <path d="m4.93 4.93 1.41 1.41" />
-            <path d="m17.66 17.66 1.41 1.41" />
-            <path d="M2 12h2" />
-            <path d="M20 12h2" />
-            <path d="m6.34 17.66-1.41 1.41" />
-            <path d="m19.07 4.93-1.41 1.41" />
+            <path d="M12 2v2M12 20v2m-7.07-15.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
           </svg>
           <span id="themeToggleLabel">Dark</span>
         </button>
+
         <button class="btn btn-primary btn-sm" id="openAddBookHeaderBtn">
-          + Add Book
+          <span>+ Catalog Title</span>
         </button>
       </div>
     </div>
@@ -85,128 +95,183 @@
 
   <main class="main-shell">
     <!-- ===================================================================== -->
-    <!-- VIEW 1: EXPLORE LIBRARY (ALIVE HERO + VISUAL SPOTLIGHTS + SHELVES)    -->
+    <!-- VIEW 1: EXPLORE LIBRARY (EDITORIAL HERO + DYNAMIC DECK + SHELVES)     -->
     <!-- ===================================================================== -->
     <section class="tab-panel active" id="panel-catalog">
-      <!-- Animated Hero Showcase with Photography & Floating Book Cards -->
-      <div class="hero-showcase">
-        <div class="hero-orb hero-orb-1" aria-hidden="true"></div>
-        <div class="hero-orb hero-orb-2" aria-hidden="true"></div>
-        <div class="hero-orb hero-orb-3" aria-hidden="true"></div>
+      <div class="hero-editorial">
+        <div class="hero-grid-lines" aria-hidden="true"></div>
 
         <div class="hero-inner">
           <div class="hero-text-col">
-            <div class="hero-kicker">
+            <div class="hero-eyebrow">
               <span class="pulse-dot"></span>
-              <span>Engineering • Robotics &amp; AI • Bestselling Series • Research</span>
+              <span class="eyebrow-mono">ARCHIVE EDITION</span>
+              <span class="eyebrow-sep">/</span>
+              <span>Robotics &amp; AI • Core Engineering • Fiction &amp; Series • Research</span>
             </div>
-            <h1>Where timeless stories meet next-gen engineering.</h1>
-            <p>
-              Explore 300+ curated titles spanning Robotics &amp; AI textbooks, IEEE research papers, iconic fantasy
-              series, horror classics, and gripping fiction.
+
+            <h1 class="hero-display-title">
+              Where timeless literature meets <em>modern</em> engineering.
+            </h1>
+
+            <p class="hero-lead">
+              Browse over three hundred curated monographs, peer-reviewed research papers, foundational robotics &amp;
+              AI textbooks, and celebrated literary series — indexed for microsecond discovery.
             </p>
 
-            <!-- Sleek Search Bar -->
-            <div class="hero-search-bar">
+            <!-- Editorial Command Search Bar -->
+            <div class="hero-search-bar" id="heroSearchShell">
               <div class="search-input-wrap">
-                <svg class="search-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                   stroke-width="2">
                   <circle cx="11" cy="11" r="8" />
                   <path d="m21 21-4.3-4.3" />
                 </svg>
-                <input type="text" id="catalogSearchInput" placeholder="Search Robotics, AI, Harry Potter, Horror…"
-                  autocomplete="off" />
+                <input type="text" id="catalogSearchInput"
+                  placeholder="Search titles, authors, ISBN…" autocomplete="off" />
+                <kbd class="search-kbd-hint" id="searchKbdHint" title="Press / to focus search">/</kbd>
                 <button class="clear-input-btn hidden" id="catalogClearBtn" title="Clear search">&times;</button>
               </div>
 
-              <select id="catalogSearchAlgo" class="select-control search-mode-select" title="Search Algorithm">
-                <option value="bst">AVL Tree Search (BST)</option>
-                <option value="binary">Binary Search</option>
-                <option value="jump">Jump Search (√n)</option>
-                <option value="linked_list">Linked List</option>
-                <option value="linear">Linear Scan</option>
-                <option value="python_builtin">Python Built-in</option>
-              </select>
+              <div class="search-controls-cluster">
+                <select id="catalogSearchField" class="select-control search-field-select" title="Search Field Scope">
+                  <option value="all">All Fields</option>
+                  <option value="title">Title Only</option>
+                  <option value="author">Author</option>
+                  <option value="keyword">Keywords</option>
+                  <option value="isbn">ISBN / DOI</option>
+                </select>
 
-              <button class="btn btn-primary" id="catalogSearchBtn">Search</button>
-              <button class="btn btn-secondary" id="compareSearchTimesHeroBtn" type="button" title="Compare search execution time across all algorithms">
-                ⏱ Compare Times
-              </button>
+                <select id="catalogSearchAlgo" class="select-control search-mode-select" title="Search Engine">
+                  <option value="bst">AVL Tree (BST)</option>
+                  <option value="binary">Binary Search</option>
+                  <option value="jump">Jump Search (√n)</option>
+                  <option value="linked_list">Linked List</option>
+                  <option value="linear">Linear Scan</option>
+                  <option value="python_builtin">Python Built-in</option>
+                </select>
+
+                <button class="btn btn-primary" id="catalogSearchBtn" type="button">Search</button>
+                <button class="btn btn-secondary" id="compareSearchTimesHeroBtn" type="button"
+                  title="Benchmark execution time across all 6 search algorithms">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="13" r="8" />
+                    <path d="M12 9v4l2.5 1.5M9 2h6" />
+                  </svg>
+                  <span>Benchmark</span>
+                </button>
+              </div>
             </div>
 
-            <!-- Live Animated Counters -->
-            <div class="hero-stats-inline">
-              <div class="inline-stat-chip">
-                <strong id="statTotalTitles">—</strong>
-                <span>Books &amp; Papers</span>
+            <!-- Dynamic Quick-Query Prompts -->
+            <div class="quick-prompts-row">
+              <span class="prompts-label">Try instant lookup:</span>
+              <button type="button" class="prompt-chip" data-q="Probabilistic" data-field="title">Probabilistic</button>
+              <button type="button" class="prompt-chip" data-q="Artificial" data-field="title">Artificial</button>
+              <button type="button" class="prompt-chip" data-q="Harry Potter" data-field="title">Harry Potter</button>
+              <button type="button" class="prompt-chip" data-q="Stephen King" data-field="author">Author: Stephen King</button>
+              <button type="button" class="prompt-chip" data-q="slam" data-field="keyword">Topic: SLAM</button>
+            </div>
+
+            <!-- Editorial Ledger Counters -->
+            <div class="hero-ledger-stats">
+              <div class="ledger-stat">
+                <span class="ledger-num" id="statTotalTitles">—</span>
+                <span class="ledger-caption">Cataloged Volumes</span>
               </div>
-              <div class="inline-stat-chip">
-                <strong class="emerald-text" id="statAvailableCopies">—</strong>
-                <span>Copies Ready</span>
+              <div class="ledger-divider" aria-hidden="true"></div>
+              <div class="ledger-stat">
+                <span class="ledger-num emerald-text" id="statAvailableCopies">—</span>
+                <span class="ledger-caption">Copies on Shelf</span>
               </div>
-              <div class="inline-stat-chip">
-                <strong id="statCategoriesCount">—</strong>
-                <span>Curated Collections</span>
+              <div class="ledger-divider" aria-hidden="true"></div>
+              <div class="ledger-stat">
+                <span class="ledger-num" id="statCategoriesCount">—</span>
+                <span class="ledger-caption">Curated Wings</span>
               </div>
             </div>
           </div>
 
-          <!-- Right Visual Stage: Real Library Backdrop + Floating Animated Covers -->
-          <div class="hero-visual-stage">
-            <div class="stage-photo-frame">
-              <img src="/static/assets/banners/library_hall.jpg" alt="Athena Grand Library Hall" class="stage-bg-img" />
-              <div class="stage-gradient-overlay"></div>
-              <div class="stage-caption">
-                <img src="/static/assets/athena-logo.svg" alt="" width="26" height="26" />
-                <span>Athena Digital &amp; Print Archive</span>
+          <!-- Right Dynamic Stage: Interactive 3D Fanned Volume Deck & Live Curator Card -->
+          <div class="hero-curator-stage" id="heroCuratorStage">
+            <div class="curator-header-bar">
+              <span class="curator-kicker">CURATOR’S ROTATING FOLIO</span>
+              <div class="curator-nav-btns">
+                <button type="button" class="curator-step-btn" id="heroDeckPrevBtn" aria-label="Previous featured book">&larr;</button>
+                <span class="curator-index-mono" id="heroDeckCounter">01 / 05</span>
+                <button type="button" class="curator-step-btn" id="heroDeckNextBtn" aria-label="Next featured book">&rarr;</button>
               </div>
             </div>
-            <!-- Floating interactive book cards populated dynamically -->
-            <div class="floating-showcase-cards" id="heroFloatingCards"></div>
+
+            <div class="fanned-deck-stage" id="heroFloatingCards"></div>
+
+            <div class="curator-spotlight-meta" id="heroSpotlightMeta">
+              <div class="curator-meta-skeleton">Loading archival selection…</div>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- Visual Collection Spotlight Banners (Interactive Image Cards) -->
+      <!-- Editorial Visual Wing Spotlights -->
       <div class="spotlight-strip" id="spotlightStrip">
-        <div class="spotlight-card" data-jump-cat="Robotics & Autonomous Systems">
-          <img src="/static/assets/banners/robotics_ai.jpg" alt="Robotics and AI" loading="lazy" />
+        <article class="spotlight-card" data-jump-cat="Robotics & Autonomous Systems">
+          <img src="/static/assets/banners/robotics_ai.jpg" alt="Robotics and Autonomous Systems" loading="lazy" />
           <div class="spotlight-overlay">
-            <span class="spotlight-tag">Engineering Special</span>
-            <h3>Robotics &amp; Autonomous</h3>
-            <span class="spotlight-cta">Explore Shelf &rarr;</span>
+            <div class="spotlight-top-row">
+              <span class="spotlight-index">W-01</span>
+              <span class="spotlight-tag">Engineering Wing</span>
+            </div>
+            <div>
+              <h3>Robotics &amp; Autonomous</h3>
+              <span class="spotlight-cta">Enter Wing &rarr;</span>
+            </div>
           </div>
-        </div>
+        </article>
 
-        <div class="spotlight-card" data-jump-cat="Artificial Intelligence & ML">
-          <img src="/static/assets/banners/research_books.jpg" alt="AI and Machine Learning" loading="lazy" />
+        <article class="spotlight-card" data-jump-cat="Artificial Intelligence & ML">
+          <img src="/static/assets/banners/research_books.jpg" alt="Artificial Intelligence and ML" loading="lazy" />
           <div class="spotlight-overlay">
-            <span class="spotlight-tag">Core Specialization</span>
-            <h3>Artificial Intelligence &amp; ML</h3>
-            <span class="spotlight-cta">Explore Shelf &rarr;</span>
+            <div class="spotlight-top-row">
+              <span class="spotlight-index">W-02</span>
+              <span class="spotlight-tag">Core Specialization</span>
+            </div>
+            <div>
+              <h3>Artificial Intelligence &amp; ML</h3>
+              <span class="spotlight-cta">Enter Wing &rarr;</span>
+            </div>
           </div>
-        </div>
+        </article>
 
-        <div class="spotlight-card" data-jump-cat="Popular Book Series">
+        <article class="spotlight-card" data-jump-cat="Popular Book Series">
           <img src="/static/assets/banners/series_magic.jpg" alt="Popular Book Series" loading="lazy" />
           <div class="spotlight-overlay">
-            <span class="spotlight-tag">Reader Favorites</span>
-            <h3>Popular Book Series</h3>
-            <span class="spotlight-cta">Explore Shelf &rarr;</span>
+            <div class="spotlight-top-row">
+              <span class="spotlight-index">W-03</span>
+              <span class="spotlight-tag">Literary Anthologies</span>
+            </div>
+            <div>
+              <h3>Popular Book Series</h3>
+              <span class="spotlight-cta">Enter Wing &rarr;</span>
+            </div>
           </div>
-        </div>
+        </article>
 
-        <div class="spotlight-card" data-jump-cat="Research Papers">
-          <img src="/static/assets/banners/library_hall.jpg" alt="IEEE and Peer Reviewed Papers" loading="lazy" />
+        <article class="spotlight-card" data-jump-cat="Research Papers">
+          <img src="/static/assets/banners/library_hall.jpg" alt="Research Papers and Proceedings" loading="lazy" />
           <div class="spotlight-overlay">
-            <span class="spotlight-tag">IEEE &amp; Journals</span>
-            <h3>Research Papers</h3>
-            <span class="spotlight-cta">Explore Shelf &rarr;</span>
+            <div class="spotlight-top-row">
+              <span class="spotlight-index">W-04</span>
+              <span class="spotlight-tag">Journals &amp; Preprints</span>
+            </div>
+            <div>
+              <h3>Research Papers</h3>
+              <span class="spotlight-cta">Enter Wing &rarr;</span>
+            </div>
           </div>
-        </div>
+        </article>
       </div>
 
-      <!-- Category Navigation Strip (Rating Index Tablet Removed as Requested) -->
+      <!-- Category Filter Ribbon -->
       <div class="browse-bar" id="browseBarAnchor">
         <div class="category-pills" id="catalogCategoryPills"></div>
 
@@ -218,10 +283,10 @@
         </div>
       </div>
 
-      <!-- Active Category / Search Header with Live Query Execution Time -->
+      <!-- Active Category / Search Header with Live Chronograph Pill -->
       <div class="focused-view-bar hidden" id="focusedViewBar">
         <button class="btn btn-ghost btn-sm" id="backToShelvesBtn">
-          &larr; Back to All Shelves
+          &larr; All Wings
         </button>
         <div class="focused-title-group">
           <h2 id="focusedViewHeading">Category</h2>
@@ -232,10 +297,10 @@
           <div class="search-timing-pill hidden" id="searchTimingPill">
             <span class="timing-dot"></span>
             <strong id="timingAlgoLabel">AVL BST</strong>
-            <span>•</span>
-            <strong class="timing-us" id="timingElapsedLabel">0.0 µs</strong>
+            <span class="timing-sep">/</span>
+            <strong class="timing-us" id="timingElapsedLabel">0.00 µs</strong>
             <span class="timing-comp" id="timingCompLabel">(0 steps)</span>
-            <button type="button" class="timing-compare-link" id="toggleBenchmarkDrawerBtn">Compare All &darr;</button>
+            <button type="button" class="timing-compare-link" id="toggleBenchmarkDrawerBtn">Compare All 6 &darr;</button>
           </div>
 
           <select id="catalogSortSelect" class="select-control select-sm">
@@ -246,19 +311,24 @@
         </div>
       </div>
 
-      <!-- Interactive Search Timing Comparison Drawer -->
+      <!-- Precision Search Chronograph Comparison Drawer -->
       <div class="benchmark-drawer card hidden" id="searchBenchmarkDrawer">
-        <div class="card-header-row" style="margin-bottom:0.75rem;">
+        <div class="card-header-row" style="margin-bottom:0.85rem;">
           <div>
-            <h3>Search Execution Time Comparison — <span id="benchQueryTitle">Query</span></h3>
-            <p class="card-sub">Averaged over 20 in-memory passes across <strong id="benchTotalIndexed">306</strong> titles (click any row to switch active search engine).</p>
+            <div class="chrono-eyebrow">EMPIRICAL LATENCY CHRONOGRAPH • GC SUSPENDED • PRECOMPUTED KEYS</div>
+            <h3>Execution Time Comparison — <span id="benchQueryTitle">Query</span></h3>
+            <p class="card-sub">
+              Median latency over <span id="benchRepeatsLabel">25</span> in-memory sweeps across
+              <strong id="benchTotalIndexed">306</strong> volumes (<code id="benchPredicateBadge">title_prefix</code>).
+              Click any engine row to switch live search.
+            </p>
           </div>
-          <button type="button" class="btn btn-ghost btn-xs" id="closeBenchmarkDrawerBtn">&times; Hide</button>
+          <button type="button" class="btn btn-ghost btn-xs" id="closeBenchmarkDrawerBtn">&times; Close</button>
         </div>
         <div class="bench-rows" id="benchmarkRowsContainer"></div>
       </div>
 
-      <!-- Dynamic Mount: Curated Shelves with "See More" OR Full Category/Search Grid -->
+      <!-- Dynamic Mount: Curated Interactive Shelves ("See More" + Inline Carousel) OR Focused Grid -->
       <div id="catalogDynamicMount"></div>
     </section>
 
@@ -266,36 +336,37 @@
     <!-- VIEW 2: PERSONALIZED RECOMMENDATIONS ("FOR YOU")                      -->
     <!-- ===================================================================== -->
     <section class="tab-panel" id="panel-recommendations">
-      <div class="section-header">
+      <div class="section-header editorial-section-head">
         <div>
-          <h2>Recommended For You</h2>
-          <p>Select your engineering specialization, favorite fiction genres, or a reference book to discover tailored
-            picks.</p>
+          <span class="section-kicker">CONTENT-BASED DISCOVERY STUDIO</span>
+          <h2>Curated For Your Reading Desk</h2>
+          <p>Toggle specializations, literary genres, or topic tags — rankings update live via Inverted Token Indexes
+            and bottom-up Binary Max-Heap selection.</p>
         </div>
       </div>
 
       <div class="rec-mode-switcher">
         <button class="rec-mode-btn active" data-recmode="preferences">
-          By Specializations &amp; Genres
+          By Specializations &amp; Topics
         </button>
         <button class="rec-mode-btn" data-recmode="book">
-          Similar to a Title You Like
+          Similar to a Reference Volume
         </button>
       </div>
 
       <div class="card rec-builder-card" id="recPreferencesBuilder">
         <div class="rec-builder-grid">
           <div>
-            <label class="field-label">Choose Collections</label>
+            <label class="field-label">01 / Select Wings &amp; Collections</label>
             <div class="rec-cat-grid" id="recCategorySelector"></div>
           </div>
 
           <div>
-            <label class="field-label">Pick Topics &amp; Keywords</label>
+            <label class="field-label">02 / Toggle Subject &amp; Topic Tokens</label>
             <div class="keyword-cloud" id="recKeywordCloud"></div>
             <div class="custom-kw-row">
               <input type="text" id="recCustomKeywordsInput" class="text-input"
-                placeholder="Type keywords (e.g. robotics, slam, icn, neural networks, horror, magic)…" />
+                placeholder="Add custom comma-separated topics (e.g. slam, kinematics, deep learning, gothic, magic)…" />
             </div>
           </div>
         </div>
@@ -303,23 +374,23 @@
         <div class="rec-controls-footer">
           <div class="rec-filters-inline">
             <label class="inline-label">
-              Minimum Rating:
+              Rating Floor:
               <select id="recMinRating" class="select-control select-sm">
-                <option value="0" selected>Any Rating</option>
+                <option value="0" selected>Any Rating (incl. Unrated)</option>
                 <option value="2.5">2.5+ ★</option>
-                <option value="3.8">3.8+ ★ (Top Rated)</option>
+                <option value="3.8">3.8+ ★ (Acclaimed)</option>
               </select>
             </label>
 
             <label class="checkbox-pill">
               <input type="checkbox" id="recAvailableOnly" />
-              <span>Available Now</span>
+              <span>On Shelf Now</span>
             </label>
           </div>
 
           <div class="rec-btn-group">
-            <button class="btn btn-ghost" id="recResetBtn">Clear All</button>
-            <button class="btn btn-primary" id="recGenerateBtn">Refresh Picks</button>
+            <button class="btn btn-ghost" id="recResetBtn">Reset Filters</button>
+            <button class="btn btn-primary" id="recGenerateBtn">Update Picks</button>
           </div>
         </div>
       </div>
@@ -327,14 +398,15 @@
       <div class="card rec-builder-card hidden" id="recBookBuilder">
         <div class="seed-book-picker">
           <div class="flex-1">
-            <label class="field-label" for="recSeedBookSelect">Select a Book or Paper from the Library</label>
+            <label class="field-label" for="recSeedBookSelect">Reference Book or Research Paper</label>
             <select id="recSeedBookSelect" class="select-control w-full"></select>
           </div>
-          <button class="btn btn-primary" id="recRunSeedBookBtn">Find Similar Reads</button>
+          <button class="btn btn-primary" id="recRunSeedBookBtn">Find Related Volumes</button>
         </div>
         <div id="recSeedBookPreview" class="seed-preview-banner"></div>
       </div>
 
+      <div id="recNoticeBanner" class="rec-notice-banner hidden"></div>
       <div class="rec-results-grid mt-20" id="recResultsGrid"></div>
     </section>
 
@@ -344,18 +416,27 @@
     <section class="tab-panel" id="panel-management">
       <div class="section-header management-header">
         <div>
+          <span class="section-kicker">REGISTRAR &amp; CIRCULATION LEDGER</span>
           <h2>Library Desk &amp; Student Circulation</h2>
-          <p></p>
+          <p>Issue volumes with instant title autocomplete, validate <code>1BI</code> student USNs, and manage live shelf stock.</p>
         </div>
         <div class="header-btn-group">
           <button class="btn btn-secondary" id="openNewBorrowEntryBtn">
-            📖 + New Borrowed Entry
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+              <path d="M12 7v6m-3-3h6" />
+            </svg>
+            <span>New Borrowed Entry</span>
           </button>
           <button class="btn btn-ghost" id="openWebImportModalBtn">
-            🌐 Import from Web
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+            </svg>
+            <span>Import from Open Library</span>
           </button>
           <button class="btn btn-primary" id="openAddBookMgmtBtn">
-            + Add New Book
+            <span>+ Add New Book</span>
           </button>
         </div>
       </div>
@@ -365,12 +446,11 @@
         <div class="card-header-row">
           <div>
             <h3>Student Circulation Desk</h3>
-            <p class="card-sub">Track active borrowed books, <code>1BI</code> Student USNs, due dates, and process
-              instant returns.</p>
+            <p class="card-sub">Active loans, <code>1BI</code> Student USNs, due dates, and one-click returns.</p>
           </div>
           <div style="display:flex; gap:0.65rem; align-items:center; flex-wrap:wrap;">
             <button class="btn btn-primary btn-sm" id="openBorrowDeskBtn">
-              + Issue Book to Student
+              + Issue Volume to Student
             </button>
             <div class="segmented-filter" id="circulationFilterTabs">
               <button class="seg-btn active" data-status="borrowed">Active Loans</button>
@@ -404,11 +484,11 @@
         <div class="card-header-row">
           <div>
             <h3>Complete Catalog Inventory (<span id="mgmtTotalCount">0</span>)</h3>
-            <p class="card-sub">Full shelf index of books, engineering textbooks, and research papers.</p>
+            <p class="card-sub">Full archival shelf index of monographs, engineering textbooks, and research papers.</p>
           </div>
           <div class="mgmt-filter-wrap">
             <input type="text" id="mgmtFilterInput" class="text-input input-sm"
-              placeholder="Filter by title, author, shelf, category…" />
+              placeholder="Filter by title, author, shelf code, ISBN/DOI…" />
           </div>
         </div>
 
@@ -539,7 +619,7 @@
       <div class="modal-header">
         <div>
           <h3>New Borrowed Book Entry</h3>
-          <p class="card-sub">Start typing a book title to get instant suggestions and auto-fill book details.</p>
+          <p class="card-sub">Start typing a book title to get instant suggestions and auto-fill metadata.</p>
         </div>
         <button class="modal-close" data-close="borrowModal" aria-label="Close">&times;</button>
       </div>
@@ -551,14 +631,14 @@
         <div class="form-group autocomplete-container">
           <label for="borrowBookSearchInput">Search &amp; Select Book Title *</label>
           <input type="text" id="borrowBookSearchInput" class="text-input"
-            placeholder="Start typing book or paper title (e.g. 'Probabilistic Robotics', 'Harry Potter', 'Information-Centric')…"
+            placeholder="Start typing book or paper title (e.g. 'Probabilistic Robotics', 'Harry Potter')…"
             required />
           <div class="autocomplete-dropdown hidden" id="borrowBookSuggestions"></div>
         </div>
 
         <!-- Auto-Filled Book Metadata Grid -->
         <div class="autofill-panel" id="borrowAutofillPanel">
-          <div class="autofill-header">Auto-Filled Book Information</div>
+          <div class="autofill-header">Auto-Filled Archival Record</div>
           <div class="form-grid-2">
             <div class="form-group mb-0">
               <label>Author</label>
@@ -607,7 +687,7 @@
           <input type="text" id="borrowerId" class="text-input usn-input" value="1BI" placeholder="1BI25RI007"
             maxlength="12" required />
           <div class="usn-branch-helper">
-            <span class="helper-label">Quick Branch Prefix:</span>
+            <span class="helper-label">Branch Prefix:</span>
             <button type="button" class="usn-chip" data-branch="25RI">1BI25RI</button>
             <button type="button" class="usn-chip" data-branch="24RI">1BI24RI</button>
             <button type="button" class="usn-chip" data-branch="24CS">1BI24CS</button>
@@ -635,20 +715,19 @@
     <div class="modal-dialog modal-lg">
       <div class="modal-header">
         <div>
-          <h3>Import Book from the Web</h3>
-          <p class="card-sub">Search live Open Library records and import cover art, author &amp; details in one click.
-          </p>
+          <h3>Import Volume from Open Library</h3>
+          <p class="card-sub">Query live bibliographic records and import cover art, ISBN, and subjects in one click.</p>
         </div>
         <button class="modal-close" data-close="webImportModal" aria-label="Close">&times;</button>
       </div>
       <div class="modal-form">
         <div class="web-search-bar">
           <input type="text" id="webLookupInput" class="text-input flex-1"
-            placeholder="Type any book title, robotics textbook, or series…" />
-          <button type="button" class="btn btn-primary" id="webLookupBtn">Search Web</button>
+            placeholder="Type any book title, robotics monograph, or literary series…" />
+          <button type="button" class="btn btn-primary" id="webLookupBtn">Query Archive</button>
         </div>
         <div id="webLookupResults" class="web-lookup-list">
-          <div class="empty-state-sm">Search above to fetch real books from Open Library.</div>
+          <div class="empty-state-sm">Enter a title above to search Open Library records.</div>
         </div>
       </div>
     </div>
