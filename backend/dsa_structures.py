@@ -1,22 +1,135 @@
-"""Core Data Structures & Algorithms (BST, Doubly Linked List, Classical Searches, Max-Heap).
+"""Core Data Structures & Algorithms (AVL BST, Doubly Linked List, Classical Searches, Max-Heap).
 
-Implemented from scratch with step-by-step instrumentation for live visualization
-and empirical algorithm benchmarking in the Smart Library System.
+Implemented from scratch with optional step-by-step instrumentation for live visualization,
+precomputed search keys for apples-to-apples empirical benchmarking, and RLock thread safety.
 """
 
 from __future__ import annotations
 
 import bisect
+import gc
 import math
 import re
+import statistics
+import threading
 import time
-from dataclasses import dataclass, field
-from typing import Any, Optional
+from dataclasses import dataclass
+from typing import Any, Callable, Optional
+
+_WS_RE = re.compile(r"\s+")
+_ISBN_QUERY_RE = re.compile(r"^[0-9\-\s]+[xX]?$")
+_HYPHEN_SPACE_RE = re.compile(r"[\s\-]+")
 
 
-def normalize_text(text: str) -> str:
+def normalize_text(text: Any) -> str:
     """Normalize text for case-insensitive lexicographical comparisons."""
-    return re.sub(r"\s+", " ", str(text or "").strip().lower())
+    if text is None:
+        return ""
+    return _WS_RE.sub(" ", str(text).strip().lower())
+
+
+@dataclass(slots=True)
+class BookNormMeta:
+    """Precomputed normalized fields for zero-regex per-probe search matching."""
+
+    title: str
+    author: str
+    category: str
+    isbn_norm: str
+    isbn_compact: str
+    keywords_joined: str
+
+
+def build_norm_meta(book: dict[str, Any]) -> BookNormMeta:
+    """Precompute normalized searchable fields once at index/insert time."""
+    title = normalize_text(book.get("title", ""))
+    author = normalize_text(book.get("author", ""))
+    category = normalize_text(book.get("category", ""))
+    isbn_norm = normalize_text(book.get("isbn", ""))
+
+    # Preserve DOIs / arXiv URIs as structured strings; only compact pure ISBN-like identifiers
+    is_doi_or_uri = ("/" in isbn_norm) or isbn_norm.startswith(("10.", "doi:", "arxiv:"))
+    isbn_compact = "" if is_doi_or_uri else _HYPHEN_SPACE_RE.sub("", isbn_norm)
+
+    raw_kws = book.get("keywords")
+    if raw_kws is None:
+        keywords_joined = ""
+    elif isinstance(raw_kws, str):
+        keywords_joined = normalize_text(raw_kws)
+    else:
+        keywords_joined = normalize_text(" ".join(str(k) for k in raw_kws if k is not None))
+
+    return BookNormMeta(
+        title=title,
+        author=author,
+        category=category,
+        isbn_norm=isbn_norm,
+        isbn_compact=isbn_compact,
+        keywords_joined=keywords_joined,
+    )
+
+
+def _match_identifier(norm_q: str, meta: BookNormMeta) -> bool:
+    """Match ISBN-10/13 (with or without hyphens) and DOIs/arXiv IDs without mangling."""
+    if not norm_q:
+        return False
+    if norm_q in meta.isbn_norm:
+        return True
+    if meta.isbn_compact and _ISBN_QUERY_RE.match(norm_q):
+        q_compact = _HYPHEN_SPACE_RE.sub("", norm_q)
+        if len(q_compact) >= 3 and q_compact in meta.isbn_compact:
+            return True
+    return False
+
+
+def _exact_identifier_match(norm_q: str, meta: BookNormMeta) -> bool:
+    """Check exact identifier equality for early termination on unique ISBN/DOI lookup."""
+    if not norm_q:
+        return False
+    if norm_q == meta.isbn_norm:
+        return True
+    if meta.isbn_compact and _ISBN_QUERY_RE.match(norm_q):
+        return _HYPHEN_SPACE_RE.sub("", norm_q) == meta.isbn_compact
+    return False
+
+
+def _match_book_field(
+    book: dict[str, Any],
+    norm_q: str,
+    field: str = "all",
+    meta: Optional[BookNormMeta] = None,
+    prefix_only: bool = False,
+) -> tuple[bool, str]:
+    """Check whether `book` matches `norm_q` in the requested search field."""
+    m = meta if meta is not None else build_norm_meta(book)
+
+    if field == "title":
+        if prefix_only:
+            return m.title.startswith(norm_q), "title"
+        return (norm_q in m.title), "title"
+    if field == "author":
+        return (norm_q in m.author), "author"
+    if field == "category":
+        return (norm_q in m.category), "category"
+    if field == "keyword":
+        return (norm_q in m.keywords_joined), "keyword"
+    if field == "isbn":
+        return _match_identifier(norm_q, m), "isbn"
+
+    # field == "all"
+    if prefix_only:
+        return m.title.startswith(norm_q), "title"
+    if norm_q in m.title:
+        return True, "title"
+    if norm_q in m.author:
+        return True, "author"
+    if norm_q in m.keywords_joined:
+        return True, "keyword"
+    if norm_q in m.category:
+        return True, "category"
+    if _match_identifier(norm_q, m):
+        return True, "isbn"
+    return False, ""
 
 
 # ============================================================================
@@ -30,9 +143,17 @@ class BSTNode:
 
     key: str
     book: dict[str, Any]
+    book_id: int = 0
+    meta: Optional[BookNormMeta] = None
     left: Optional["BSTNode"] = None
     right: Optional["BSTNode"] = None
     node_height: int = 1
+
+    def __post_init__(self) -> None:
+        if self.book_id == 0 and "id" in self.book:
+            self.book_id = int(self.book.get("id", 0))
+        if self.meta is None:
+            self.meta = build_norm_meta(self.book)
 
 
 class BookBST:
@@ -110,31 +231,49 @@ class BookBST:
         self.size = 0
         self.rotations = 0
 
-    def build_balanced(self, books: list[dict[str, Any]]) -> None:
+    def build_balanced(
+        self,
+        books: list[dict[str, Any]],
+        metas_by_id: Optional[dict[int, BookNormMeta]] = None,
+    ) -> None:
         """Build a height-balanced AVL tree in O(n log n) via recursive median partitioning."""
         self.clear()
-        sorted_books = sorted(
-            books, key=lambda b: (self.make_key(b), int(b.get("id", 0)))
-        )
-        self.root = self._build_median_recursive(sorted_books, 0, len(sorted_books) - 1)
-        self.size = len(sorted_books)
+        prepared: list[tuple[str, int, dict[str, Any], BookNormMeta]] = []
+        for b in books:
+            bid = int(b.get("id", 0))
+            meta = (
+                metas_by_id[bid]
+                if (metas_by_id is not None and bid in metas_by_id)
+                else build_norm_meta(b)
+            )
+            prepared.append((meta.title, bid, b, meta))
+
+        prepared.sort(key=lambda item: (item[0], item[1]))
+        self.root = self._build_median_recursive(prepared, 0, len(prepared) - 1)
+        self.size = len(prepared)
 
     def _build_median_recursive(
-        self, arr: list[dict[str, Any]], low: int, high: int
+        self,
+        arr: list[tuple[str, int, dict[str, Any], BookNormMeta]],
+        low: int,
+        high: int,
     ) -> Optional[BSTNode]:
         if low > high:
             return None
         mid = (low + high) // 2
-        book = arr[mid]
-        node = BSTNode(key=self.make_key(book), book=book)
+        key, bid, book, meta = arr[mid]
+        node = BSTNode(key=key, book=book, book_id=bid, meta=meta)
         node.left = self._build_median_recursive(arr, low, mid - 1)
         node.right = self._build_median_recursive(arr, mid + 1, high)
         self._update_height(node)
         return node
 
-    def insert(self, book: dict[str, Any]) -> None:
+    def insert(
+        self, book: dict[str, Any], meta: Optional[BookNormMeta] = None
+    ) -> None:
         """Dynamic O(log n) AVL insertion with automatic rotation rebalancing."""
-        key = self.make_key(book)
+        m = meta if meta is not None else build_norm_meta(book)
+        key = m.title
         book_id = int(book.get("id", 0))
         inserted_new = False
 
@@ -142,15 +281,15 @@ class BookBST:
             nonlocal inserted_new
             if node is None:
                 inserted_new = True
-                return BSTNode(key=key, book=book, node_height=1)
+                return BSTNode(key=key, book=book, book_id=book_id, meta=m, node_height=1)
 
-            curr_id = int(node.book.get("id", 0))
-            if (key, book_id) < (node.key, curr_id):
+            if (key, book_id) < (node.key, node.book_id):
                 node.left = _insert_rec(node.left)
-            elif (key, book_id) > (node.key, curr_id):
+            elif (key, book_id) > (node.key, node.book_id):
                 node.right = _insert_rec(node.right)
             else:
                 node.book = book
+                node.meta = m
                 return node
 
             return self._rebalance(node)
@@ -169,10 +308,9 @@ class BookBST:
             if node is None:
                 return None
 
-            node_id = int(node.book.get("id", 0))
-            if (k, bid) < (node.key, node_id):
+            if (k, bid) < (node.key, node.book_id):
                 node.left = _delete_rec(node.left, k, bid)
-            elif (k, bid) > (node.key, node_id):
+            elif (k, bid) > (node.key, node.book_id):
                 node.right = _delete_rec(node.right, k, bid)
             else:
                 deleted = True
@@ -185,16 +323,15 @@ class BookBST:
                 succ = node.right
                 while succ.left is not None:
                     succ = succ.left
-                succ_key = succ.key
-                succ_book = succ.book
-                succ_id = int(succ_book.get("id", 0))
-                node.key = succ_key
-                node.book = succ_book
-                node.right = _delete_rec(node.right, succ_key, succ_id)
+                node.key = succ.key
+                node.book_id = succ.book_id
+                node.book = succ.book
+                node.meta = succ.meta
+                node.right = _delete_rec(node.right, succ.key, succ.book_id)
 
             return self._rebalance(node)
 
-        self.root = _delete_rec(self.root, target_key, book_id)
+        self.root = _delete_rec(self.root, target_key, int(book_id))
         if deleted:
             self.size -= 1
         return deleted
@@ -204,7 +341,7 @@ class BookBST:
         return self._nh(self.root)
 
     def is_avl_balanced(self) -> bool:
-        """Verify strict BST ordering, cached heights, and |BF| <= 1 across every node."""
+        """Verify strict BST ordering, cached heights, and |BF| <= 1 across every node in O(n)."""
 
         def _check(
             node: Optional[BSTNode],
@@ -213,7 +350,7 @@ class BookBST:
         ) -> tuple[bool, int]:
             if node is None:
                 return True, 0
-            composite = (node.key, int(node.book.get("id", 0)))
+            composite = (node.key, node.book_id)
             if low_bound is not None and composite <= low_bound:
                 return False, 0
             if high_bound is not None and composite >= high_bound:
@@ -249,15 +386,21 @@ class BookBST:
         _inorder(self.root)
         return results
 
-    def search(self, query: str) -> dict[str, Any]:
+    def search(
+        self,
+        query: str,
+        field: str = "all",
+        capture_trace: bool = True,
+        norm_q: Optional[str] = None,
+    ) -> dict[str, Any]:
         """Search BST using O(log n + k) lexicographical range pruning on title prefixes.
 
-        If no title starts with `query` (e.g. mid-title word or author query), records the
-        exact logarithmic miss path and optionally runs an annotated in-order fallback scan
-        so users still see matching books while observing true BST behavior.
+        For non-title fields (`author`, `category`, `keyword`, `isbn`), bypasses the
+        title-keyed prefix probe and performs an in-order field scan so non-title queries
+        never return false title-prefix hits.
         """
-        norm_q = normalize_text(query)
-        if not norm_q:
+        q = norm_q if norm_q is not None else normalize_text(query)
+        if not q:
             items = self.inorder_traversal(limit=120)
             return {
                 "algorithm": "Binary Search Tree (In-Order Traversal)",
@@ -271,10 +414,55 @@ class BookBST:
                 "trace": [],
             }
 
-        low_key = norm_q
-        high_key = norm_q + "\uffff"
+        # Non-title field queries cannot use a title-sorted BST index for pruning
+        if field not in ("all", "title"):
+            t0 = time.perf_counter_ns()
+            field_matches: list[dict[str, Any]] = []
+            trace: list[dict[str, Any]] = []
+            visited = 0
 
-        trace: list[dict[str, Any]] = []
+            def _inorder_field(node: Optional[BSTNode], depth: int) -> None:
+                nonlocal visited
+                if node is None:
+                    return
+                _inorder_field(node.left, depth + 1)
+                visited += 1
+                matched, _ = _match_book_field(node.book, q, field=field, meta=node.meta)
+                if matched:
+                    field_matches.append(node.book)
+                if capture_trace and (len(trace) < 20 or (matched and len(trace) < 28)):
+                    trace.append(
+                        {
+                            "step": visited,
+                            "book_id": node.book_id,
+                            "title": node.book["title"],
+                            "depth": depth,
+                            "key": node.key,
+                            "matched": matched,
+                            "decision": f"inorder_field_check({field})",
+                        }
+                    )
+                _inorder_field(node.right, depth + 1)
+
+            _inorder_field(self.root, 0)
+            elapsed_us = (time.perf_counter_ns() - t0) / 1000.0
+            return {
+                "algorithm": f"AVL BST In-Order Field Scan ({field})",
+                "complexity_time": "O(n)",
+                "complexity_space": "O(h)",
+                "mode": "bst_non_title_field_scan",
+                "comparisons": visited,
+                "nodes_visited": visited,
+                "tree_height": self.height(),
+                "elapsed_us": round(elapsed_us, 2),
+                "results": field_matches,
+                "trace": trace,
+            }
+
+        low_key = q
+        high_key = q + "\uffff"
+
+        trace = []
         prefix_matches: list[dict[str, Any]] = []
         comparisons = 0
         nodes_visited = 0
@@ -288,37 +476,35 @@ class BookBST:
 
             nodes_visited += 1
             comparisons += 1
+            nk = node.key
+            is_match = low_key <= nk <= high_key
 
-            is_match = low_key <= node.key <= high_key
-            if node.key < low_key:
-                decision = "prune_left -> go_right"
-            elif node.key > high_key:
-                decision = "prune_right -> go_left"
-            else:
-                decision = "prefix_match -> explore_overlap"
-
-            if len(trace) < 28:
+            if capture_trace and len(trace) < 28:
+                if nk < low_key:
+                    decision = "prune_left -> go_right"
+                elif nk > high_key:
+                    decision = "prune_right -> go_left"
+                else:
+                    decision = "prefix_match -> explore_overlap"
                 trace.append(
                     {
                         "step": nodes_visited,
-                        "book_id": node.book["id"],
+                        "book_id": node.book_id,
                         "title": node.book["title"],
                         "depth": depth,
-                        "key": node.key,
+                        "key": nk,
                         "matched": is_match,
                         "decision": decision,
                     }
                 )
 
-            # Only recurse left if keys >= low_key can exist in left subtree
-            if node.key >= low_key:
+            if nk >= low_key:
                 _pruned_bst_range(node.left, depth + 1)
 
             if is_match:
                 prefix_matches.append(node.book)
 
-            # Only recurse right if keys <= high_key can exist in right subtree
-            if node.key <= high_key:
+            if nk <= high_key:
                 _pruned_bst_range(node.right, depth + 1)
 
         _pruned_bst_range(self.root, 0)
@@ -338,7 +524,7 @@ class BookBST:
                 "trace": trace,
             }
 
-        # Annotated fallback: logarithmic prefix probe missed -> in-order substring check
+        # Annotated fallback: logarithmic prefix probe missed -> in-order substring check honoring `field`
         fallback_matches: list[dict[str, Any]] = []
         t1 = time.perf_counter_ns()
         inorder_comparisons = 0
@@ -349,10 +535,9 @@ class BookBST:
                 return
             _inorder_contains(node.left)
             inorder_comparisons += 1
-            b = node.book
-            haystack = f"{b['title']} {b['author']} {b['category']} {' '.join(b.get('keywords', []))}".lower()
-            if norm_q in haystack:
-                fallback_matches.append(b)
+            matched, _ = _match_book_field(node.book, q, field=field, meta=node.meta)
+            if matched:
+                fallback_matches.append(node.book)
             _inorder_contains(node.right)
 
         _inorder_contains(self.root)
@@ -375,21 +560,18 @@ class BookBST:
     def get_tree_snapshot(
         self, max_depth: int = 3, highlight_ids: Optional[set[int]] = None
     ) -> Optional[dict[str, Any]]:
-        """Serialize top levels of the live BST for interactive SVG/DOM visualization."""
+        """Serialize top levels of the live BST in O(2^max_depth) for UI visualization."""
         hl = highlight_ids or set()
 
         def _serialize(node: Optional[BSTNode], depth: int) -> Optional[dict[str, Any]]:
             if node is None or depth > max_depth:
                 return None
-            bid = int(node.book["id"])
+            bid = node.book_id
+            title = node.book["title"]
             return {
                 "book_id": bid,
-                "title": node.book["title"],
-                "short_title": (
-                    node.book["title"][:20] + "…"
-                    if len(node.book["title"]) > 21
-                    else node.book["title"]
-                ),
+                "title": title,
+                "short_title": title[:20] + "…" if len(title) > 21 else title,
                 "depth": depth,
                 "highlighted": bid in hl,
                 "left": _serialize(node.left, depth + 1),
@@ -405,12 +587,16 @@ class BookBST:
 
 
 class DLLNode:
-    """Doubly Linked List Node holding a library book reference and bidirectional pointers."""
+    """Doubly Linked List Node holding a library book reference, precomputed meta, and pointers."""
 
-    __slots__ = ("book", "prev", "next")
+    __slots__ = ("book", "book_id", "meta", "prev", "next")
 
-    def __init__(self, book: dict[str, Any]) -> None:
+    def __init__(
+        self, book: dict[str, Any], meta: Optional[BookNormMeta] = None
+    ) -> None:
         self.book: dict[str, Any] = book
+        self.book_id: int = int(book.get("id", 0))
+        self.meta: BookNormMeta = meta if meta is not None else build_norm_meta(book)
         self.prev: Optional["DLLNode"] = None
         self.next: Optional["DLLNode"] = None
 
@@ -428,9 +614,11 @@ class BookLinkedList:
         self.tail = None
         self.size = 0
 
-    def append(self, book: dict[str, Any]) -> None:
+    def append(
+        self, book: dict[str, Any], meta: Optional[BookNormMeta] = None
+    ) -> None:
         """Insert a book node at the tail of the Doubly Linked List in O(1)."""
-        node = DLLNode(book)
+        node = DLLNode(book, meta=meta)
         if self.tail is None:
             self.head = self.tail = node
         else:
@@ -439,9 +627,11 @@ class BookLinkedList:
             self.tail = node
         self.size += 1
 
-    def prepend(self, book: dict[str, Any]) -> None:
+    def prepend(
+        self, book: dict[str, Any], meta: Optional[BookNormMeta] = None
+    ) -> None:
         """Insert a book node at the head of the Doubly Linked List in O(1)."""
-        node = DLLNode(book)
+        node = DLLNode(book, meta=meta)
         if self.head is None:
             self.head = self.tail = node
         else:
@@ -450,21 +640,29 @@ class BookLinkedList:
             self.head = node
         self.size += 1
 
-    def update_by_id(self, book_id: int, updated_book: dict[str, Any]) -> bool:
-        """Traverse list to update book payload in-place."""
+    def update_by_id(
+        self,
+        book_id: int,
+        updated_book: dict[str, Any],
+        meta: Optional[BookNormMeta] = None,
+    ) -> bool:
+        """Traverse list to update book payload and cached search metadata in-place in O(n)."""
+        target_id = int(book_id)
         curr = self.head
         while curr is not None:
-            if int(curr.book["id"]) == book_id:
+            if curr.book_id == target_id:
                 curr.book = updated_book
+                curr.meta = meta if meta is not None else build_norm_meta(updated_book)
                 return True
             curr = curr.next
         return False
 
     def delete_by_id(self, book_id: int) -> bool:
-        """Delete node matching book_id by relinking prev/next pointers."""
+        """Delete node matching book_id in O(n) scan + O(1) pointer relinking."""
+        target_id = int(book_id)
         curr = self.head
         while curr is not None:
-            if int(curr.book["id"]) == book_id:
+            if curr.book_id == target_id:
                 if curr.prev is not None:
                     curr.prev.next = curr.next
                 else:
@@ -482,9 +680,16 @@ class BookLinkedList:
             curr = curr.next
         return False
 
-    def search(self, query: str, field: str = "all") -> dict[str, Any]:
+    def search(
+        self,
+        query: str,
+        field: str = "all",
+        capture_trace: bool = True,
+        norm_q: Optional[str] = None,
+        prefix_only: bool = False,
+    ) -> dict[str, Any]:
         """Sequential pointer-chasing search from head -> tail across Doubly Linked List."""
-        norm_q = normalize_text(query)
+        q = norm_q if norm_q is not None else normalize_text(query)
         t0 = time.perf_counter_ns()
 
         results: list[dict[str, Any]] = []
@@ -498,20 +703,22 @@ class BookLinkedList:
             comparisons += 1
             b = curr.book
 
-            if not norm_q:
+            if not q:
                 matched = True
                 matched_on = "all"
             else:
-                matched, matched_on = _match_book_field(b, norm_q, field)
+                matched, matched_on = _match_book_field(
+                    b, q, field=field, meta=curr.meta, prefix_only=prefix_only
+                )
 
             if matched:
                 results.append(b)
 
-            if len(trace) < 24 or (matched and len(trace) < 35):
+            if capture_trace and (len(trace) < 24 or (matched and len(trace) < 35)):
                 trace.append(
                     {
                         "hop": hops,
-                        "book_id": b["id"],
+                        "book_id": curr.book_id,
                         "title": b["title"],
                         "author": b["author"],
                         "matched": matched,
@@ -521,8 +728,8 @@ class BookLinkedList:
                     }
                 )
 
-            # Early termination if searching exact unique ISBN
-            if field == "isbn" and matched and norm_q == normalize_text(b["isbn"]):
+            # Early termination if searching exact unique ISBN/DOI
+            if field == "isbn" and matched and _exact_identifier_match(q, curr.meta):
                 break
 
             curr = curr.next
@@ -550,19 +757,16 @@ class BookLinkedList:
         curr = self.head
         idx = 0
         while curr is not None and idx < limit:
-            bid = int(curr.book["id"])
+            bid = curr.book_id
+            title = curr.book["title"]
             nodes.append(
                 {
                     "index": idx,
                     "book_id": bid,
-                    "title": curr.book["title"],
-                    "short_title": (
-                        curr.book["title"][:18] + "…"
-                        if len(curr.book["title"]) > 19
-                        else curr.book["title"]
-                    ),
-                    "prev_id": int(curr.prev.book["id"]) if curr.prev else None,
-                    "next_id": int(curr.next.book["id"]) if curr.next else None,
+                    "title": title,
+                    "short_title": title[:18] + "…" if len(title) > 19 else title,
+                    "prev_id": curr.prev.book_id if curr.prev else None,
+                    "next_id": curr.next.book_id if curr.next else None,
                     "highlighted": bid in hl,
                 }
             )
@@ -583,52 +787,23 @@ class BookLinkedList:
 # ============================================================================
 
 
-def _match_book_field(
-    book: dict[str, Any], norm_q: str, field: str = "all"
-) -> tuple[bool, str]:
-    """Check whether `book` matches `norm_q` in the requested search field."""
-    title_l = normalize_text(book.get("title", ""))
-    author_l = normalize_text(book.get("author", ""))
-    cat_l = normalize_text(book.get("category", ""))
-    isbn_l = normalize_text(book.get("isbn", ""))
-    kws_l = " ".join(book.get("keywords", [])).lower()
-
-    if field == "title":
-        return (norm_q in title_l), "title"
-    if field == "author":
-        return (norm_q in author_l), "author"
-    if field == "category":
-        return (norm_q in cat_l), "category"
-    if field == "keyword":
-        return (norm_q in kws_l), "keyword"
-    if field == "isbn":
-        clean_q = re.sub(r"[^0-9x]", "", norm_q)
-        return (bool(clean_q) and clean_q in isbn_l), "isbn"
-
-    if norm_q in title_l:
-        return True, "title"
-    if norm_q in author_l:
-        return True, "author"
-    if norm_q in kws_l:
-        return True, "keyword"
-    if norm_q in cat_l:
-        return True, "category"
-    if norm_q in isbn_l:
-        return True, "isbn"
-    return False, ""
-
-
 class ClassicalSearchAlgorithms:
-    """Array-based classical searching algorithms: Binary Search, Jump Search, Linear Search."""
+    """Array-based classical searching algorithms using precomputed normalized keys."""
 
     @staticmethod
     def binary_search(
-        sorted_books: list[dict[str, Any]], query: str
+        sorted_books: list[dict[str, Any]],
+        query: str,
+        sorted_keys: Optional[list[str]] = None,
+        norm_metas: Optional[list[BookNormMeta]] = None,
+        field: str = "all",
+        capture_trace: bool = True,
+        norm_q: Optional[str] = None,
     ) -> dict[str, Any]:
-        """Iterative O(log n) Binary Search on title-sorted array (lower-bound prefix + expansion)."""
-        norm_q = normalize_text(query)
+        """Iterative O(log n + k) Binary Search on precomputed title-sorted keys."""
+        q = norm_q if norm_q is not None else normalize_text(query)
         n = len(sorted_books)
-        if not norm_q:
+        if not q or n == 0:
             return {
                 "algorithm": "Binary Search (Sorted Title Array)",
                 "complexity_time": "O(log n)",
@@ -637,7 +812,40 @@ class ClassicalSearchAlgorithms:
                 "comparisons": 0,
                 "nodes_visited": 0,
                 "elapsed_us": 0.0,
-                "results": sorted_books,
+                "results": sorted_books if not q else [],
+                "trace": [],
+            }
+
+        keys = (
+            sorted_keys
+            if sorted_keys is not None and len(sorted_keys) == n
+            else [normalize_text(b.get("title", "")) for b in sorted_books]
+        )
+
+        # Non-title fields fall straight to field scan rather than returning title-prefix hits
+        if field not in ("all", "title"):
+            t0 = time.perf_counter_ns()
+            results = [
+                b
+                for i, b in enumerate(sorted_books)
+                if _match_book_field(
+                    b,
+                    q,
+                    field=field,
+                    meta=norm_metas[i] if norm_metas is not None else None,
+                )[0]
+            ]
+            elapsed_us = (time.perf_counter_ns() - t0) / 1000.0
+            return {
+                "algorithm": f"Sorted Array Field Scan ({field})",
+                "complexity_time": "O(n)",
+                "complexity_space": "O(1)",
+                "mode": "binary_non_title_field_scan",
+                "comparisons": n,
+                "nodes_visited": n,
+                "array_length": n,
+                "elapsed_us": round(elapsed_us, 2),
+                "results": results,
                 "trace": [],
             }
 
@@ -646,55 +854,56 @@ class ClassicalSearchAlgorithms:
         high = n - 1
         first_idx = n
         comparisons = 0
+        steps_visited = 0
         trace: list[dict[str, Any]] = []
 
-        # Lower-bound Binary Search for first title >= norm_q
+        # Lower-bound Binary Search for first title >= q
         while low <= high:
             mid = (low + high) // 2
-            mid_book = sorted_books[mid]
-            mid_key = normalize_text(mid_book["title"])
+            mid_key = keys[mid]
             comparisons += 1
+            steps_visited += 1
 
-            is_prefix = mid_key.startswith(norm_q)
-            if mid_key >= norm_q:
+            if mid_key >= q:
                 first_idx = mid
-                direction = "match_or_greater -> move high = mid - 1"
-                trace.append(
-                    {
-                        "step": comparisons,
-                        "low": low,
-                        "mid": mid,
-                        "high": high,
-                        "book_id": mid_book["id"],
-                        "mid_title": mid_book["title"],
-                        "matched": is_prefix,
-                        "decision": direction,
-                    }
-                )
+                if capture_trace:
+                    mid_book = sorted_books[mid]
+                    trace.append(
+                        {
+                            "step": comparisons,
+                            "low": low,
+                            "mid": mid,
+                            "high": high,
+                            "book_id": mid_book["id"],
+                            "mid_title": mid_book["title"],
+                            "matched": mid_key.startswith(q),
+                            "decision": "match_or_greater -> move high = mid - 1",
+                        }
+                    )
                 high = mid - 1
             else:
-                direction = "smaller -> move low = mid + 1"
-                trace.append(
-                    {
-                        "step": comparisons,
-                        "low": low,
-                        "mid": mid,
-                        "high": high,
-                        "book_id": mid_book["id"],
-                        "mid_title": mid_book["title"],
-                        "matched": False,
-                        "decision": direction,
-                    }
-                )
+                if capture_trace:
+                    mid_book = sorted_books[mid]
+                    trace.append(
+                        {
+                            "step": comparisons,
+                            "low": low,
+                            "mid": mid,
+                            "high": high,
+                            "book_id": mid_book["id"],
+                            "mid_title": mid_book["title"],
+                            "matched": False,
+                            "decision": "smaller -> move low = mid + 1",
+                        }
+                    )
                 low = mid + 1
 
-        results: list[dict[str, Any]] = []
+        results = []
         idx = first_idx
         while idx < n:
             comparisons += 1
-            candidate = sorted_books[idx]
-            if normalize_text(candidate["title"]).startswith(norm_q):
-                results.append(candidate)
+            if keys[idx].startswith(q):
+                results.append(sorted_books[idx])
                 idx += 1
             else:
                 break
@@ -707,17 +916,24 @@ class ClassicalSearchAlgorithms:
                 "complexity_space": "O(1)",
                 "mode": "binary_search_logarithmic",
                 "comparisons": comparisons,
-                "nodes_visited": len(trace),
+                "nodes_visited": steps_visited,
                 "array_length": n,
                 "elapsed_us": round(elapsed_us, 2),
                 "results": results,
                 "trace": trace,
             }
 
-        # If query wasn't a title prefix, report exact O(log n) miss trace + fallback scan
+        # Fallback scan honoring requested `field` ("title" or "all")
         t1 = time.perf_counter_ns()
         fallback = [
-            b for b in sorted_books if _match_book_field(b, norm_q, "all")[0]
+            b
+            for i, b in enumerate(sorted_books)
+            if _match_book_field(
+                b,
+                q,
+                field=field,
+                meta=norm_metas[i] if norm_metas is not None else None,
+            )[0]
         ]
         total_us = elapsed_us + ((time.perf_counter_ns() - t1) / 1000.0)
         return {
@@ -727,7 +943,7 @@ class ClassicalSearchAlgorithms:
             "mode": "binary_probe_then_scan",
             "binary_probe_comparisons": comparisons,
             "comparisons": comparisons + n,
-            "nodes_visited": len(trace),
+            "nodes_visited": steps_visited,
             "array_length": n,
             "elapsed_us": round(total_us, 2),
             "results": fallback,
@@ -736,12 +952,18 @@ class ClassicalSearchAlgorithms:
 
     @staticmethod
     def jump_search(
-        sorted_books: list[dict[str, Any]], query: str
+        sorted_books: list[dict[str, Any]],
+        query: str,
+        sorted_keys: Optional[list[str]] = None,
+        norm_metas: Optional[list[BookNormMeta]] = None,
+        field: str = "all",
+        capture_trace: bool = True,
+        norm_q: Optional[str] = None,
     ) -> dict[str, Any]:
-        """O(sqrt(n)) Jump Search on sorted title array."""
-        norm_q = normalize_text(query)
+        """O(√n + k) Jump Search on precomputed sorted title keys."""
+        q = norm_q if norm_q is not None else normalize_text(query)
         n = len(sorted_books)
-        if not norm_q or n == 0:
+        if not q or n == 0:
             return {
                 "algorithm": "Jump Search (O(√n) Block Jump)",
                 "complexity_time": "O(√n)",
@@ -750,7 +972,39 @@ class ClassicalSearchAlgorithms:
                 "comparisons": 0,
                 "nodes_visited": 0,
                 "elapsed_us": 0.0,
-                "results": sorted_books,
+                "results": sorted_books if not q else [],
+                "trace": [],
+            }
+
+        keys = (
+            sorted_keys
+            if sorted_keys is not None and len(sorted_keys) == n
+            else [normalize_text(b.get("title", "")) for b in sorted_books]
+        )
+
+        # Non-title fields fall straight to field scan
+        if field not in ("all", "title"):
+            t0 = time.perf_counter_ns()
+            results = [
+                b
+                for i, b in enumerate(sorted_books)
+                if _match_book_field(
+                    b,
+                    q,
+                    field=field,
+                    meta=norm_metas[i] if norm_metas is not None else None,
+                )[0]
+            ]
+            elapsed_us = (time.perf_counter_ns() - t0) / 1000.0
+            return {
+                "algorithm": f"Jump Array Field Scan ({field})",
+                "complexity_time": "O(n)",
+                "complexity_space": "O(1)",
+                "mode": "jump_non_title_field_scan",
+                "comparisons": n,
+                "nodes_visited": n,
+                "elapsed_us": round(elapsed_us, 2),
+                "results": results,
                 "trace": [],
             }
 
@@ -758,43 +1012,47 @@ class ClassicalSearchAlgorithms:
         step = max(1, int(math.isqrt(n)))
         prev = 0
         comparisons = 0
+        visited = 0
         trace: list[dict[str, Any]] = []
 
         # Block jump phase
         while prev < n:
             check_idx = min(prev + step, n) - 1
-            check_book = sorted_books[check_idx]
-            check_key = normalize_text(check_book["title"])
+            check_key = keys[check_idx]
             comparisons += 1
-            trace.append(
-                {
-                    "step": comparisons,
-                    "phase": "block_jump",
-                    "block_start": prev,
-                    "check_idx": check_idx,
-                    "book_id": check_book["id"],
-                    "title": check_book["title"],
-                    "matched": check_key.startswith(norm_q),
-                    "decision": (
-                        f"jump +{step}"
-                        if check_key < norm_q
-                        else f"target block [{prev}..{check_idx}] found"
-                    ),
-                }
-            )
-            if check_key >= norm_q:
+            visited += 1
+            if capture_trace:
+                check_book = sorted_books[check_idx]
+                trace.append(
+                    {
+                        "step": comparisons,
+                        "phase": "block_jump",
+                        "block_start": prev,
+                        "check_idx": check_idx,
+                        "book_id": check_book["id"],
+                        "title": check_book["title"],
+                        "matched": check_key.startswith(q),
+                        "decision": (
+                            f"jump +{step}"
+                            if check_key < q
+                            else f"target block [{prev}..{check_idx}] found"
+                        ),
+                    }
+                )
+            if check_key >= q:
                 break
             prev += step
 
         # Linear scan inside candidate block and continuing while prefix holds
-        results: list[dict[str, Any]] = []
+        results = []
         scan_idx = min(prev, n)
         while scan_idx < n:
             comparisons += 1
-            b = sorted_books[scan_idx]
-            b_key = normalize_text(b["title"])
-            is_pref = b_key.startswith(norm_q)
-            if len(trace) < 28:
+            visited += 1
+            b_key = keys[scan_idx]
+            is_pref = b_key.startswith(q)
+            if capture_trace and len(trace) < 28:
+                b = sorted_books[scan_idx]
                 trace.append(
                     {
                         "step": comparisons,
@@ -807,16 +1065,24 @@ class ClassicalSearchAlgorithms:
                     }
                 )
             if is_pref:
-                results.append(b)
-            elif b_key > norm_q and results:
-                break
-            elif b_key > norm_q + "\uffff":
+                results.append(sorted_books[scan_idx])
+            elif b_key > q:
+                # Since array is sorted and b_key > q without starting with q, no later key can start with q
                 break
             scan_idx += 1
 
         used_fallback = False
         if not results:
-            results = [b for b in sorted_books if _match_book_field(b, norm_q, "all")[0]]
+            results = [
+                b
+                for i, b in enumerate(sorted_books)
+                if _match_book_field(
+                    b,
+                    q,
+                    field=field,
+                    meta=norm_metas[i] if norm_metas is not None else None,
+                )[0]
+            ]
             comparisons += n
             used_fallback = True
 
@@ -828,7 +1094,7 @@ class ClassicalSearchAlgorithms:
             "mode": "jump_search",
             "block_size": step,
             "comparisons": comparisons,
-            "nodes_visited": len(trace),
+            "nodes_visited": visited,
             "elapsed_us": round(elapsed_us, 2),
             "results": results,
             "trace": trace,
@@ -836,29 +1102,39 @@ class ClassicalSearchAlgorithms:
 
     @staticmethod
     def linear_search(
-        books: list[dict[str, Any]], query: str, field: str = "all"
+        books: list[dict[str, Any]],
+        query: str,
+        field: str = "all",
+        norm_metas: Optional[list[BookNormMeta]] = None,
+        capture_trace: bool = True,
+        norm_q: Optional[str] = None,
+        prefix_only: bool = False,
     ) -> dict[str, Any]:
-        """Full O(n) Linear Search scanning multi-attribute book records with relevance scoring."""
-        norm_q = normalize_text(query)
+        """Full O(n) Linear Search scanning book records with relevance scoring."""
+        q = norm_q if norm_q is not None else normalize_text(query)
         t0 = time.perf_counter_ns()
         comparisons = 0
-        scored_hits: list[tuple[int, dict[str, Any]]] = []
+        scored_hits: list[tuple[int, str, dict[str, Any]]] = []
         trace: list[dict[str, Any]] = []
+
+        has_metas = norm_metas is not None and len(norm_metas) == len(books)
 
         for idx, book in enumerate(books):
             comparisons += 1
-            if not norm_q:
-                scored_hits.append((100, book))
+            m = norm_metas[idx] if has_metas else build_norm_meta(book)
+            if not q:
+                scored_hits.append((100, m.title, book))
                 continue
 
-            matched, matched_on = _match_book_field(book, norm_q, field)
+            matched, matched_on = _match_book_field(
+                book, q, field=field, meta=m, prefix_only=prefix_only
+            )
             if matched:
-                # Score exact/prefix title matches highest
-                t_norm = normalize_text(book["title"])
+                t_norm = m.title
                 score = 50
-                if t_norm == norm_q:
+                if t_norm == q:
                     score = 100
-                elif t_norm.startswith(norm_q):
+                elif t_norm.startswith(q):
                     score = 85
                 elif matched_on == "title":
                     score = 75
@@ -866,9 +1142,9 @@ class ClassicalSearchAlgorithms:
                     score = 65
                 elif matched_on == "keyword":
                     score = 60
-                scored_hits.append((score, book))
+                scored_hits.append((score, t_norm, book))
 
-            if len(trace) < 20 or (matched and len(trace) < 32):
+            if capture_trace and (len(trace) < 20 or (matched and len(trace) < 32)):
                 trace.append(
                     {
                         "step": idx + 1,
@@ -880,7 +1156,7 @@ class ClassicalSearchAlgorithms:
                     }
                 )
 
-        scored_hits.sort(key=lambda pair: (-pair[0], normalize_text(pair[1]["title"])))
+        scored_hits.sort(key=lambda item: (-item[0], item[1], int(item[2].get("id", 0))))
         elapsed_us = (time.perf_counter_ns() - t0) / 1000.0
         return {
             "algorithm": "Linear Search (Multi-Field Sequential Scan)",
@@ -890,7 +1166,7 @@ class ClassicalSearchAlgorithms:
             "comparisons": comparisons,
             "nodes_visited": len(books),
             "elapsed_us": round(elapsed_us, 2),
-            "results": [b for _, b in scored_hits],
+            "results": [b for _, _, b in scored_hits],
             "trace": trace,
         }
 
@@ -899,11 +1175,14 @@ class ClassicalSearchAlgorithms:
         sorted_books: list[dict[str, Any]],
         sorted_keys: list[str],
         query: str,
+        norm_metas: Optional[list[BookNormMeta]] = None,
+        field: str = "all",
+        norm_q: Optional[str] = None,
     ) -> dict[str, Any]:
         """Reference baseline using Python's C-accelerated bisect.bisect_left + list comprehension."""
-        norm_q = normalize_text(query)
+        q = norm_q if norm_q is not None else normalize_text(query)
         n = len(sorted_books)
-        if not norm_q:
+        if not q or n == 0:
             return {
                 "algorithm": "Python Built-in (bisect_left / list-comp)",
                 "complexity_time": "O(log n + k) [C-ext]",
@@ -912,19 +1191,53 @@ class ClassicalSearchAlgorithms:
                 "comparisons": 0,
                 "nodes_visited": 0,
                 "elapsed_us": 0.0,
-                "results": sorted_books,
+                "results": sorted_books if not q else [],
+                "trace": [],
+            }
+
+        if field not in ("all", "title"):
+            t0 = time.perf_counter_ns()
+            results = [
+                b
+                for i, b in enumerate(sorted_books)
+                if _match_book_field(
+                    b,
+                    q,
+                    field=field,
+                    meta=norm_metas[i] if norm_metas is not None else None,
+                )[0]
+            ]
+            elapsed_us = (time.perf_counter_ns() - t0) / 1000.0
+            return {
+                "algorithm": f"Python Built-in List-Comp ({field})",
+                "complexity_time": "O(n) [C]",
+                "complexity_space": "O(1)",
+                "mode": "python_builtin_field_scan",
+                "comparisons": n,
+                "nodes_visited": n,
+                "elapsed_us": round(elapsed_us, 2),
+                "results": results,
                 "trace": [],
             }
 
         t0 = time.perf_counter_ns()
-        idx = bisect.bisect_left(sorted_keys, norm_q)
-        hi = bisect.bisect_right(sorted_keys, norm_q + "\uffff", lo=idx)
+        idx = bisect.bisect_left(sorted_keys, q)
+        hi = bisect.bisect_right(sorted_keys, q + "\uffff", lo=idx)
         results = sorted_books[idx:hi]
         approx_comp = (math.ceil(math.log2(n + 1)) if n > 0 else 0) + len(results)
 
         used_fallback = False
         if not results:
-            results = [b for b in sorted_books if _match_book_field(b, norm_q, "all")[0]]
+            results = [
+                b
+                for i, b in enumerate(sorted_books)
+                if _match_book_field(
+                    b,
+                    q,
+                    field=field,
+                    meta=norm_metas[i] if norm_metas is not None else None,
+                )[0]
+            ]
             approx_comp += n
             used_fallback = True
 
@@ -943,12 +1256,12 @@ class ClassicalSearchAlgorithms:
 
 
 # ============================================================================
-# 4. CUSTOM BINARY MAX-HEAP (For Top-K Book Recommendations)
+# 4. CUSTOM BINARY MAX-HEAP (Floyd's O(C) Bottom-Up Heapify + O(K log C) Top-K)
 # ============================================================================
 
 
 class MaxHeap:
-    """From-scratch Binary Max-Heap storing (score, tie_breaker, payload) tuples."""
+    """From-scratch Binary Max-Heap storing (raw_score, -book_id, payload) tuples."""
 
     def __init__(self) -> None:
         self._data: list[tuple[float, int, dict[str, Any]]] = []
@@ -956,9 +1269,16 @@ class MaxHeap:
     def __len__(self) -> int:
         return len(self._data)
 
+    def heapify(self, items: list[tuple[float, int, dict[str, Any]]]) -> None:
+        """Build Max-Heap bottom-up in strict O(C) linear time (Floyd's algorithm)."""
+        self._data = [(float(score), -int(book_id), payload) for score, book_id, payload in items]
+        n = len(self._data)
+        for idx in range((n // 2) - 1, -1, -1):
+            self._sift_down(idx)
+
     def push(self, score: float, book_id: int, payload: dict[str, Any]) -> None:
-        """Insert item into Max-Heap in O(log n)."""
-        self._data.append((score, -book_id, payload))
+        """Insert single item into Max-Heap in O(log n)."""
+        self._data.append((float(score), -int(book_id), payload))
         self._sift_up(len(self._data) - 1)
 
     def pop_max(self) -> Optional[dict[str, Any]]:
@@ -973,6 +1293,7 @@ class MaxHeap:
         return top
 
     def pop_top_k(self, k: int) -> list[dict[str, Any]]:
+        """Pop top K items in O(K log C) after an O(C) heapify (total O(C + K log C))."""
         results: list[dict[str, Any]] = []
         while self._data and len(results) < k:
             item = self.pop_max()
@@ -1007,157 +1328,498 @@ class MaxHeap:
 
 
 # ============================================================================
-# 5. UNIFIED LIBRARY DSA ENGINE
+# 5. THREAD-SAFE UNIFIED LIBRARY DSA ENGINE
 # ============================================================================
 
 
 class LibraryDSAEngine:
-    """Maintains synchronized AVL BST, Doubly Linked List, and Sorted Array over SQLite books."""
+    """Maintains synchronized AVL BST, Doubly Linked List, and Sorted Arrays with RLock safety."""
 
     def __init__(self) -> None:
+        self._lock = threading.RLock()
         self.bst = BookBST()
         self.linked_list = BookLinkedList()
+        self.by_id: dict[int, dict[str, Any]] = {}
+        self.meta_by_id: dict[int, BookNormMeta] = {}
         self.raw_books: list[dict[str, Any]] = []
+        self.raw_metas: list[BookNormMeta] = []
         self.sorted_title_books: list[dict[str, Any]] = []
         self.sorted_title_keys: list[str] = []
+        self.sorted_composite_keys: list[tuple[str, int]] = []
+        self.sorted_metas: list[BookNormMeta] = []
 
     def rebuild(self, books: list[dict[str, Any]]) -> None:
-        """Synchronize all in-memory data structures with the database catalog."""
-        self.raw_books = list(books)
-        self.sorted_title_books = sorted(
-            books, key=lambda b: (normalize_text(b["title"]), int(b["id"]))
-        )
-        self.sorted_title_keys = [normalize_text(b["title"]) for b in self.sorted_title_books]
-        self.bst.build_balanced(books)
-        self.linked_list.clear()
+        """Build all structures locally and atomically swap references under RLock."""
+        deduped_by_id: dict[int, dict[str, Any]] = {}
+        ordered_books: list[dict[str, Any]] = []
         for b in books:
-            self.linked_list.append(b)
+            bid = int(b["id"])
+            if bid in deduped_by_id:
+                # Replace earlier occurrence in-place so ID uniqueness invariant holds
+                deduped_by_id[bid] = b
+                ordered_books = [x if int(x["id"]) != bid else b for x in ordered_books]
+            else:
+                deduped_by_id[bid] = b
+                ordered_books.append(b)
+
+        new_meta_by_id = {int(b["id"]): build_norm_meta(b) for b in ordered_books}
+        new_raw_metas = [new_meta_by_id[int(b["id"])] for b in ordered_books]
+
+        sorted_triples = sorted(
+            ((new_meta_by_id[int(b["id"])].title, int(b["id"]), b) for b in ordered_books),
+            key=lambda item: (item[0], item[1]),
+        )
+        new_sorted_books = [item[2] for item in sorted_triples]
+        new_sorted_keys = [item[0] for item in sorted_triples]
+        new_sorted_composite = [(item[0], item[1]) for item in sorted_triples]
+        new_sorted_metas = [new_meta_by_id[item[1]] for item in sorted_triples]
+
+        new_bst = BookBST()
+        new_bst.build_balanced(ordered_books, metas_by_id=new_meta_by_id)
+
+        new_dll = BookLinkedList()
+        for b in ordered_books:
+            new_dll.append(b, meta=new_meta_by_id[int(b["id"])])
+
+        with self._lock:
+            self.by_id = deduped_by_id
+            self.meta_by_id = new_meta_by_id
+            self.raw_books = ordered_books
+            self.raw_metas = new_raw_metas
+            self.sorted_title_books = new_sorted_books
+            self.sorted_title_keys = new_sorted_keys
+            self.sorted_composite_keys = new_sorted_composite
+            self.sorted_metas = new_sorted_metas
+            self.bst = new_bst
+            self.linked_list = new_dll
 
     def insert_book(self, book: dict[str, Any]) -> None:
-        """Incrementally insert a book using O(log n) AVL rebalancing & O(1) DLL append."""
-        self.raw_books.append(book)
-        key = normalize_text(book["title"])
-        pos = bisect.bisect_right(self.sorted_title_keys, key)
-        self.sorted_title_keys.insert(pos, key)
-        self.sorted_title_books.insert(pos, book)
-        self.bst.insert(book)
-        self.linked_list.append(book)
+        """Upsert a book by ID across all structures.
 
-    def remove_book(self, title: str, book_id: int) -> None:
-        """Incrementally delete a book using O(log n) AVL rebalancing & DLL pointer relink."""
-        self.raw_books = [b for b in self.raw_books if int(b["id"]) != book_id]
-        self.sorted_title_books = [
-            b for b in self.sorted_title_books if int(b["id"]) != book_id
-        ]
-        self.sorted_title_keys = [normalize_text(b["title"]) for b in self.sorted_title_books]
-        self.bst.delete(title, book_id)
-        self.linked_list.delete_by_id(book_id)
+        Complexity:
+            AVL BST: O(log n) insert/rebalance (plus O(log n) delete if ID already existed).
+            Doubly Linked List: O(1) tail append (or O(n) in-place update if ID existed).
+            Sorted Title Array: O(log n) bisect + O(n) list memmove.
+        """
+        with self._lock:
+            bid = int(book["id"])
+            if bid in self.by_id:
+                self.update_book(book)
+                return
+
+            stored_copy = dict(book)
+            meta = build_norm_meta(stored_copy)
+            comp_key = (meta.title, bid)
+
+            self.by_id[bid] = stored_copy
+            self.meta_by_id[bid] = meta
+            self.raw_books.append(stored_copy)
+            self.raw_metas.append(meta)
+
+            pos = bisect.bisect_left(self.sorted_composite_keys, comp_key)
+            self.sorted_composite_keys.insert(pos, comp_key)
+            self.sorted_title_keys.insert(pos, meta.title)
+            self.sorted_title_books.insert(pos, stored_copy)
+            self.sorted_metas.insert(pos, meta)
+
+            self.bst.insert(stored_copy, meta=meta)
+            self.linked_list.append(stored_copy, meta=meta)
+
+    def update_book(self, book: dict[str, Any]) -> None:
+        """Update an existing book (including title edits) without leaving stale BST/array entries.
+
+        Complexity:
+            AVL BST: O(log n) old-key delete + O(log n) new-key insert.
+            Sorted Title Array: O(log n) bisect + O(n) memmove.
+            Doubly Linked List & Raw List: O(n) in-place payload update.
+        """
+        with self._lock:
+            bid = int(book["id"])
+            old_book = self.by_id.get(bid)
+            if old_book is None:
+                self.insert_book(book)
+                return
+
+            old_meta = self.meta_by_id[bid]
+            stored_copy = dict(book)
+            new_meta = build_norm_meta(stored_copy)
+
+            # 1. Remove old (old_title, bid) from AVL BST using authoritative stored title
+            deleted = self.bst.delete(old_meta.title, bid)
+            if not deleted:
+                self.bst.delete(old_book.get("title", ""), bid)
+
+            # 2. Remove old entry from sorted arrays via O(log n) bisect + O(n) pop
+            old_comp = (old_meta.title, bid)
+            old_pos = bisect.bisect_left(self.sorted_composite_keys, old_comp)
+            if (
+                old_pos < len(self.sorted_composite_keys)
+                and self.sorted_composite_keys[old_pos] == old_comp
+            ):
+                self.sorted_composite_keys.pop(old_pos)
+                self.sorted_title_keys.pop(old_pos)
+                self.sorted_title_books.pop(old_pos)
+                self.sorted_metas.pop(old_pos)
+            else:
+                # Defensive fallback if external mutation occurred
+                for idx_s, sb in enumerate(self.sorted_title_books):
+                    if int(sb["id"]) == bid:
+                        self.sorted_composite_keys.pop(idx_s)
+                        self.sorted_title_keys.pop(idx_s)
+                        self.sorted_title_books.pop(idx_s)
+                        self.sorted_metas.pop(idx_s)
+                        break
+
+            # 3. Insert updated (new_title, bid) into sorted arrays and AVL BST
+            new_comp = (new_meta.title, bid)
+            new_pos = bisect.bisect_left(self.sorted_composite_keys, new_comp)
+            self.sorted_composite_keys.insert(new_pos, new_comp)
+            self.sorted_title_keys.insert(new_pos, new_meta.title)
+            self.sorted_title_books.insert(new_pos, stored_copy)
+            self.sorted_metas.insert(new_pos, new_meta)
+            self.bst.insert(stored_copy, meta=new_meta)
+
+            # 4. Update raw_books and Doubly Linked List in-place
+            for idx_r, rb in enumerate(self.raw_books):
+                if int(rb["id"]) == bid:
+                    self.raw_books[idx_r] = stored_copy
+                    self.raw_metas[idx_r] = new_meta
+                    break
+
+            self.linked_list.update_by_id(bid, stored_copy, meta=new_meta)
+            self.by_id[bid] = stored_copy
+            self.meta_by_id[bid] = new_meta
+
+    def remove_book(
+        self, book_id_or_title: int | str, maybe_book_id: Optional[int] = None
+    ) -> bool:
+        """Delete a book across all structures using its authoritative stored ID & title.
+
+        Accepts either `remove_book(book_id)` (preferred) or legacy `remove_book(title, book_id)`.
+        Caller-supplied titles are ignored in favor of `self.by_id[book_id]` so edited or
+        differently normalized titles can never leave ghost nodes in the AVL BST.
+
+        Complexity:
+            AVL BST: O(log n) delete + rebalance.
+            Sorted Title Array: O(log n) bisect + O(n) memmove.
+            Doubly Linked List & Raw List: O(n) scan + O(1) pointer relink / memmove.
+        """
+        with self._lock:
+            if maybe_book_id is not None:
+                bid = int(maybe_book_id)
+            else:
+                bid = int(book_id_or_title)
+
+            stored = self.by_id.get(bid)
+            if stored is None:
+                return False
+
+            stored_meta = self.meta_by_id[bid]
+
+            # Delete from AVL BST using authoritative cached normalized key
+            deleted = self.bst.delete(stored_meta.title, bid)
+            if not deleted:
+                deleted = self.bst.delete(stored.get("title", ""), bid)
+
+            # Remove from sorted arrays via O(log n) bisect + O(n) pop (no full re-normalization)
+            comp = (stored_meta.title, bid)
+            pos = bisect.bisect_left(self.sorted_composite_keys, comp)
+            if (
+                pos < len(self.sorted_composite_keys)
+                and self.sorted_composite_keys[pos] == comp
+            ):
+                self.sorted_composite_keys.pop(pos)
+                self.sorted_title_keys.pop(pos)
+                self.sorted_title_books.pop(pos)
+                self.sorted_metas.pop(pos)
+            else:
+                for idx_s, sb in enumerate(self.sorted_title_books):
+                    if int(sb["id"]) == bid:
+                        self.sorted_composite_keys.pop(idx_s)
+                        self.sorted_title_keys.pop(idx_s)
+                        self.sorted_title_books.pop(idx_s)
+                        self.sorted_metas.pop(idx_s)
+                        break
+
+            # Remove from raw_books / raw_metas
+            for idx_r, rb in enumerate(self.raw_books):
+                if int(rb["id"]) == bid:
+                    self.raw_books.pop(idx_r)
+                    self.raw_metas.pop(idx_r)
+                    break
+
+            self.linked_list.delete_by_id(bid)
+            del self.by_id[bid]
+            del self.meta_by_id[bid]
+
+            # Paranoid self-healing guard if BST size ever diverged
+            if not deleted or self.bst.size != len(self.by_id):
+                self.bst.build_balanced(self.raw_books, metas_by_id=self.meta_by_id)
+
+            return True
 
     def execute_search(
         self, query: str, method: str = "bst", field: str = "all"
     ) -> dict[str, Any]:
         """Dispatch search to the selected data structure or classical search algorithm."""
         m = method.lower().strip()
-        if m == "bst":
-            res = self.bst.search(query)
-        elif m in ("linked_list", "linkedlist", "dll"):
-            res = self.linked_list.search(query, field=field)
-        elif m in ("binary", "binary_search"):
-            res = ClassicalSearchAlgorithms.binary_search(self.sorted_title_books, query)
-        elif m in ("jump", "jump_search"):
-            res = ClassicalSearchAlgorithms.jump_search(self.sorted_title_books, query)
-        elif m in ("python_builtin", "builtin"):
-            res = ClassicalSearchAlgorithms.python_builtin_bisect(
-                self.sorted_title_books, self.sorted_title_keys, query
-            )
-        else:
-            res = ClassicalSearchAlgorithms.linear_search(self.raw_books, query, field=field)
+        f = (field or "all").lower().strip()
+        norm_q = normalize_text(query)
 
-        matched_ids = {int(b["id"]) for b in res["results"]}
-        visited_ids = {
-            int(step["book_id"]) for step in res.get("trace", []) if "book_id" in step
-        }
-        res["dsa_snapshots"] = {
-            "bst_tree": self.bst.get_tree_snapshot(
-                max_depth=3, highlight_ids=visited_ids | matched_ids
-            ),
-            "linked_list_chain": self.linked_list.get_chain_snapshot(
-                limit=10, highlight_ids=matched_ids
-            ),
-            "bst_height": self.bst.height(),
-            "bst_size": self.bst.size,
-            "bst_avl_balanced": self.bst.is_avl_balanced(),
-            "linked_list_size": self.linked_list.size,
-        }
-        return res
+        with self._lock:
+            if m == "bst":
+                res = self.bst.search(query, field=f, capture_trace=True, norm_q=norm_q)
+            elif m in ("linked_list", "linkedlist", "dll"):
+                res = self.linked_list.search(
+                    query, field=f, capture_trace=True, norm_q=norm_q
+                )
+            elif m in ("binary", "binary_search"):
+                res = ClassicalSearchAlgorithms.binary_search(
+                    self.sorted_title_books,
+                    query,
+                    sorted_keys=self.sorted_title_keys,
+                    norm_metas=self.sorted_metas,
+                    field=f,
+                    capture_trace=True,
+                    norm_q=norm_q,
+                )
+            elif m in ("jump", "jump_search"):
+                res = ClassicalSearchAlgorithms.jump_search(
+                    self.sorted_title_books,
+                    query,
+                    sorted_keys=self.sorted_title_keys,
+                    norm_metas=self.sorted_metas,
+                    field=f,
+                    capture_trace=True,
+                    norm_q=norm_q,
+                )
+            elif m in ("python_builtin", "builtin"):
+                res = ClassicalSearchAlgorithms.python_builtin_bisect(
+                    self.sorted_title_books,
+                    self.sorted_title_keys,
+                    query,
+                    norm_metas=self.sorted_metas,
+                    field=f,
+                    norm_q=norm_q,
+                )
+            else:
+                res = ClassicalSearchAlgorithms.linear_search(
+                    self.raw_books,
+                    query,
+                    field=f,
+                    norm_metas=self.raw_metas,
+                    capture_trace=True,
+                    norm_q=norm_q,
+                )
 
-    def benchmark_all(self, query: str, field: str = "all", repeats: int = 20) -> dict[str, Any]:
-        """Run identical search across AVL BST, Binary, Jump, Linked List, Linear, and Python Built-in."""
-        reps = max(1, min(repeats, 100))
-
-        def _timed(fn):
-            t0 = time.perf_counter_ns()
-            out = None
-            for _ in range(reps):
-                out = fn()
-            avg_us = ((time.perf_counter_ns() - t0) / 1000.0) / reps
-            assert out is not None
-            out["elapsed_us"] = round(avg_us, 2)
-            return out
-
-        bst_res = _timed(lambda: self.bst.search(query))
-        bin_res = _timed(
-            lambda: ClassicalSearchAlgorithms.binary_search(self.sorted_title_books, query)
-        )
-        jmp_res = _timed(
-            lambda: ClassicalSearchAlgorithms.jump_search(self.sorted_title_books, query)
-        )
-        dll_res = _timed(lambda: self.linked_list.search(query, field=field))
-        lin_res = _timed(
-            lambda: ClassicalSearchAlgorithms.linear_search(self.raw_books, query, field=field)
-        )
-        py_res = _timed(
-            lambda: ClassicalSearchAlgorithms.python_builtin_bisect(
-                self.sorted_title_books, self.sorted_title_keys, query
-            )
-        )
-
-        runs = [
-            {"key": "bst", "label": "AVL Binary Search Tree", **self._summary_of(bst_res)},
-            {"key": "binary", "label": "Binary Search (Sorted Array)", **self._summary_of(bin_res)},
-            {"key": "jump", "label": "Jump Search (Block √n)", **self._summary_of(jmp_res)},
-            {"key": "linked_list", "label": "Doubly Linked List", **self._summary_of(dll_res)},
-            {"key": "linear", "label": "Linear Search (Full Scan)", **self._summary_of(lin_res)},
-            {"key": "python_builtin", "label": "Python Built-in (C bisect / comp)", **self._summary_of(py_res)},
-        ]
-
-        matched_ids = {int(b["id"]) for b in bst_res["results"]}
-        visited_bst = {
-            int(step["book_id"]) for step in bst_res.get("trace", []) if "book_id" in step
-        }
-
-        return {
-            "query": query,
-            "total_books_indexed": len(self.raw_books),
-            "bst_height": self.bst.height(),
-            "benchmarks": runs,
-            "results": lin_res["results"] if field != "title" and not bst_res["results"] else bst_res["results"],
-            "traces": {
-                "bst": bst_res["trace"],
-                "binary": bin_res["trace"],
-                "jump": jmp_res["trace"],
-                "linked_list": dll_res["trace"],
-                "linear": lin_res["trace"],
-            },
-            "dsa_snapshots": {
+            matched_ids = {int(b["id"]) for b in res["results"]}
+            visited_ids = {
+                int(step["book_id"]) for step in res.get("trace", []) if "book_id" in step
+            }
+            # O(1) bounded snapshot (max 15 BST nodes & 10 DLL nodes); no O(n) is_avl_balanced walk!
+            res["dsa_snapshots"] = {
                 "bst_tree": self.bst.get_tree_snapshot(
-                    max_depth=3, highlight_ids=visited_bst | matched_ids
+                    max_depth=3, highlight_ids=visited_ids | matched_ids
                 ),
                 "linked_list_chain": self.linked_list.get_chain_snapshot(
                     limit=10, highlight_ids=matched_ids
                 ),
-            },
-        }
+                "bst_height": self.bst.height(),
+                "bst_size": self.bst.size,
+                "linked_list_size": self.linked_list.size,
+            }
+            return res
+
+    def benchmark_all(
+        self, query: str, field: str = "title", repeats: int = 25
+    ) -> dict[str, Any]:
+        """Apples-to-apples benchmark across all 6 search engines on an identical predicate.
+
+        - Uses precomputed normalized keys across every algorithm (no regex inside timed probes).
+        - Disables trace allocation (`capture_trace=False`) and Python GC during timed sweeps.
+        - Reports median and minimum latencies across `repeats` runs rather than a noisy mean.
+        - Aligns search field (`title` by default, or an explicit field such as `author`/`isbn`)
+          so all 6 algorithms solve the exact same problem and produce identical `match_count`.
+        """
+        reps = max(3, min(repeats, 150))
+        req_field = (field or "title").lower().strip()
+        # Normalize default "all" benchmark requests to "title" so ordered structures are
+        # benchmarked on a well-defined single-field problem; explicit non-title fields are honored.
+        bench_field = "title" if req_field in ("", "all", "title") else req_field
+        norm_q = normalize_text(query)
+
+        with self._lock:
+            # Determine if title-prefix matches exist so linear & DLL solve the identical predicate
+            has_title_prefix = False
+            if norm_q and bench_field == "title" and self.sorted_title_keys:
+                idx = bisect.bisect_left(self.sorted_title_keys, norm_q)
+                has_title_prefix = (
+                    idx < len(self.sorted_title_keys)
+                    and self.sorted_title_keys[idx].startswith(norm_q)
+                )
+
+            prefix_mode = bench_field == "title" and has_title_prefix
+
+            def _measure(fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+                # Warmup call
+                out = fn()
+                samples: list[float] = []
+                gc_was_enabled = gc.isenabled()
+                if gc_was_enabled:
+                    gc.disable()
+                try:
+                    for _ in range(reps):
+                        t0 = time.perf_counter_ns()
+                        out = fn()
+                        samples.append((time.perf_counter_ns() - t0) / 1000.0)
+                finally:
+                    if gc_was_enabled:
+                        gc.enable()
+
+                out["elapsed_us"] = round(statistics.median(samples), 2)
+                out["min_us"] = round(min(samples), 2)
+                return out
+
+            bst_res = _measure(
+                lambda: self.bst.search(
+                    query, field=bench_field, capture_trace=False, norm_q=norm_q
+                )
+            )
+            bin_res = _measure(
+                lambda: ClassicalSearchAlgorithms.binary_search(
+                    self.sorted_title_books,
+                    query,
+                    sorted_keys=self.sorted_title_keys,
+                    norm_metas=self.sorted_metas,
+                    field=bench_field,
+                    capture_trace=False,
+                    norm_q=norm_q,
+                )
+            )
+            jmp_res = _measure(
+                lambda: ClassicalSearchAlgorithms.jump_search(
+                    self.sorted_title_books,
+                    query,
+                    sorted_keys=self.sorted_title_keys,
+                    norm_metas=self.sorted_metas,
+                    field=bench_field,
+                    capture_trace=False,
+                    norm_q=norm_q,
+                )
+            )
+            dll_res = _measure(
+                lambda: self.linked_list.search(
+                    query,
+                    field=bench_field,
+                    capture_trace=False,
+                    norm_q=norm_q,
+                    prefix_only=prefix_mode,
+                )
+            )
+            lin_res = _measure(
+                lambda: ClassicalSearchAlgorithms.linear_search(
+                    self.raw_books,
+                    query,
+                    field=bench_field,
+                    norm_metas=self.raw_metas,
+                    capture_trace=False,
+                    norm_q=norm_q,
+                    prefix_only=prefix_mode,
+                )
+            )
+            py_res = _measure(
+                lambda: ClassicalSearchAlgorithms.python_builtin_bisect(
+                    self.sorted_title_books,
+                    self.sorted_title_keys,
+                    query,
+                    norm_metas=self.sorted_metas,
+                    field=bench_field,
+                    norm_q=norm_q,
+                )
+            )
+
+            # Capture traces once outside the timed loop for UI inspection
+            bst_traced = self.bst.search(
+                query, field=bench_field, capture_trace=True, norm_q=norm_q
+            )
+            bin_traced = ClassicalSearchAlgorithms.binary_search(
+                self.sorted_title_books,
+                query,
+                sorted_keys=self.sorted_title_keys,
+                norm_metas=self.sorted_metas,
+                field=bench_field,
+                capture_trace=True,
+                norm_q=norm_q,
+            )
+            jmp_traced = ClassicalSearchAlgorithms.jump_search(
+                self.sorted_title_books,
+                query,
+                sorted_keys=self.sorted_title_keys,
+                norm_metas=self.sorted_metas,
+                field=bench_field,
+                capture_trace=True,
+                norm_q=norm_q,
+            )
+            dll_traced = self.linked_list.search(
+                query,
+                field=bench_field,
+                capture_trace=True,
+                norm_q=norm_q,
+                prefix_only=prefix_mode,
+            )
+            lin_traced = ClassicalSearchAlgorithms.linear_search(
+                self.raw_books,
+                query,
+                field=bench_field,
+                norm_metas=self.raw_metas,
+                capture_trace=True,
+                norm_q=norm_q,
+                prefix_only=prefix_mode,
+            )
+
+            runs = [
+                {"key": "bst", "label": "AVL Binary Search Tree", **self._summary_of(bst_res)},
+                {"key": "binary", "label": "Binary Search (Sorted Array)", **self._summary_of(bin_res)},
+                {"key": "jump", "label": "Jump Search (Block √n)", **self._summary_of(jmp_res)},
+                {"key": "linked_list", "label": "Doubly Linked List", **self._summary_of(dll_res)},
+                {"key": "linear", "label": "Linear Search (Full Scan)", **self._summary_of(lin_res)},
+                {"key": "python_builtin", "label": "Python Built-in (C bisect / comp)", **self._summary_of(py_res)},
+            ]
+
+            canonical_results = bst_res["results"]
+            matched_ids = {int(b["id"]) for b in canonical_results}
+            visited_bst = {
+                int(step["book_id"])
+                for step in bst_traced.get("trace", [])
+                if "book_id" in step
+            }
+
+            return {
+                "query": query,
+                "field": bench_field,
+                "predicate": "title_prefix" if prefix_mode else f"{bench_field}_contains",
+                "repeats": reps,
+                "stat": "median",
+                "total_books_indexed": len(self.raw_books),
+                "bst_height": self.bst.height(),
+                "benchmarks": runs,
+                "results": canonical_results,
+                "traces": {
+                    "bst": bst_traced["trace"],
+                    "binary": bin_traced["trace"],
+                    "jump": jmp_traced["trace"],
+                    "linked_list": dll_traced["trace"],
+                    "linear": lin_traced["trace"],
+                },
+                "dsa_snapshots": {
+                    "bst_tree": self.bst.get_tree_snapshot(
+                        max_depth=3, highlight_ids=visited_bst | matched_ids
+                    ),
+                    "linked_list_chain": self.linked_list.get_chain_snapshot(
+                        limit=10, highlight_ids=matched_ids
+                    ),
+                },
+            }
 
     @staticmethod
     def _summary_of(res: dict[str, Any]) -> dict[str, Any]:
@@ -1168,6 +1830,7 @@ class LibraryDSAEngine:
             "comparisons": res["comparisons"],
             "nodes_visited": res["nodes_visited"],
             "elapsed_us": res["elapsed_us"],
+            "min_us": res.get("min_us", res["elapsed_us"]),
             "match_count": len(res["results"]),
             "mode": res.get("mode", ""),
         }

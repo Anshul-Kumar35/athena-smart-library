@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Optional
@@ -34,15 +35,17 @@ from backend.seed_books import ensure_seeded
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
 
+engine_lock = threading.RLock()
 dsa_engine = LibraryDSAEngine()
 rec_engine = BookRecommendationEngine()
 
 
 def sync_in_memory_engines() -> None:
-    """Reload books from SQLite and synchronize BST, Linked List, Arrays, and Recommender."""
+    """Reload books from SQLite and atomically synchronize DSA and Recommender engines."""
     books = get_all_books()
-    dsa_engine.rebuild(books)
-    rec_engine.rebuild(books)
+    with engine_lock:
+        dsa_engine.rebuild(books)
+        rec_engine.rebuild(books)
 
 
 @asynccontextmanager
@@ -54,7 +57,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="Athena Smart Library & DSA Book Recommendation API",
-    version="1.0.0",
+    version="1.1.0",
     lifespan=lifespan,
 )
 
@@ -128,16 +131,18 @@ class DiscoverRecommendPayload(BaseModel):
 @app.get("/api/stats")
 def api_get_stats() -> dict[str, Any]:
     stats = get_library_stats()
-    stats["dsa_metrics"] = {
-        "bst_nodes": dsa_engine.bst.size,
-        "bst_height": dsa_engine.bst.height(),
-        "bst_avl_balanced": dsa_engine.bst.is_avl_balanced(),
-        "bst_rotations": dsa_engine.bst.rotations,
-        "linked_list_nodes": dsa_engine.linked_list.size,
-        "sorted_array_length": len(dsa_engine.sorted_title_books),
-        "indexed_unique_keywords": len(rec_engine.keyword_index),
-        "indexed_categories": len(rec_engine.category_index),
-    }
+    with engine_lock:
+        stats["dsa_metrics"] = {
+            "bst_nodes": dsa_engine.bst.size,
+            "bst_height": dsa_engine.bst.height(),
+            "bst_avl_balanced": dsa_engine.bst.is_avl_balanced(),
+            "bst_rotations": dsa_engine.bst.rotations,
+            "linked_list_nodes": dsa_engine.linked_list.size,
+            "sorted_array_length": len(dsa_engine.sorted_title_books),
+            "indexed_unique_keywords": len(rec_engine.keyword_index),
+            "indexed_tokens": len(rec_engine.title_token_index),
+            "indexed_categories": len(rec_engine.category_index),
+        }
     return stats
 
 
@@ -147,10 +152,11 @@ def api_list_books(
     available_only: bool = False,
     sort_by: str = "bst_inorder",
 ) -> dict[str, Any]:
-    if sort_by == "bst_inorder":
-        books = dsa_engine.bst.inorder_traversal(limit=5000)
-    else:
-        books = list(dsa_engine.raw_books)
+    with engine_lock:
+        if sort_by == "bst_inorder":
+            books = dsa_engine.bst.inorder_traversal(limit=10000)
+        else:
+            books = list(dsa_engine.raw_books)
 
     if category and category.lower() != "all":
         cat_norm = normalize_text(category)
@@ -160,9 +166,9 @@ def api_list_books(
         books = [b for b in books if int(b.get("available_copies", 0)) > 0]
 
     if sort_by == "rating_desc":
-        books = sorted(books, key=lambda b: (-float(b.get("rating", 0)), b["title"]))
+        books = sorted(books, key=lambda b: (-float(b.get("rating") or 0.0), b["title"]))
     elif sort_by == "year_desc":
-        books = sorted(books, key=lambda b: (-int(b.get("publish_year", 0)), b["title"]))
+        books = sorted(books, key=lambda b: (-int(b.get("publish_year") or 0), b["title"]))
     elif sort_by == "recent":
         books = sorted(books, key=lambda b: -int(b["id"]))
 
@@ -204,9 +210,13 @@ def api_create_book(payload: BookCreatePayload) -> dict[str, Any]:
         raise HTTPException(
             status_code=400, detail=f"A book with ISBN '{payload.isbn}' already exists."
         ) from exc
-    dsa_engine.insert_book(created)
-    rec_engine.rebuild(dsa_engine.raw_books)
-    return {"message": "Book added to SQLite & indexed via AVL BST rotation.", "book": created}
+    with engine_lock:
+        dsa_engine.insert_book(created)
+        rec_engine.upsert_book(created)
+    return {
+        "message": "Book added to SQLite & incrementally indexed across AVL BST and Inverted Indexes.",
+        "book": created,
+    }
 
 
 @app.put("/api/books/{book_id}")
@@ -220,8 +230,13 @@ def api_update_book(book_id: int, payload: BookUpdatePayload) -> dict[str, Any]:
         ) from exc
     if not updated:
         raise HTTPException(status_code=404, detail="Book not found.")
-    sync_in_memory_engines()
-    return {"message": "Book updated and DSA structures synchronized.", "book": updated}
+    with engine_lock:
+        dsa_engine.update_book(updated)
+        rec_engine.upsert_book(updated)
+    return {
+        "message": "Book updated and all in-memory DSA structures upserted cleanly.",
+        "book": updated,
+    }
 
 
 @app.delete("/api/books/{book_id}")
@@ -232,13 +247,14 @@ def api_delete_book(book_id: int) -> dict[str, Any]:
     ok = delete_book(book_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Book not found.")
-    dsa_engine.remove_book(existing["title"], book_id)
-    rec_engine.rebuild(dsa_engine.raw_books)
-    return {"message": "Book removed from SQLite, AVL BST, and Doubly Linked List."}
+    with engine_lock:
+        dsa_engine.remove_book(book_id)
+        rec_engine.remove_book(book_id)
+    return {"message": "Book removed from SQLite, AVL BST, Doubly Linked List, and Inverted Indexes."}
 
 
 # ============================================================================
-# DSA Search & Benchmark Endpoints
+# DSA Search, Benchmark & Debug Verification Endpoints
 # ============================================================================
 
 
@@ -254,23 +270,56 @@ def api_search_books(
 @app.get("/api/search/benchmark")
 def api_benchmark_search(
     q: str = Query(default=""),
-    field: str = Query(default="all"),
+    field: str = Query(default="title"),
 ) -> dict[str, Any]:
     return dsa_engine.benchmark_all(query=q, field=field)
 
 
 @app.get("/api/dsa/overview")
 def api_dsa_overview() -> dict[str, Any]:
-    return {
-        "bst_height": dsa_engine.bst.height(),
-        "bst_size": dsa_engine.bst.size,
-        "bst_tree": dsa_engine.bst.get_tree_snapshot(max_depth=3),
-        "bst_inorder_preview": [
-            {"id": b["id"], "title": b["title"], "author": b["author"], "isbn": b["isbn"]}
-            for b in dsa_engine.bst.inorder_traversal(limit=16)
-        ],
-        "linked_list_chain": dsa_engine.linked_list.get_chain_snapshot(limit=12),
-    }
+    with engine_lock:
+        return {
+            "bst_height": dsa_engine.bst.height(),
+            "bst_size": dsa_engine.bst.size,
+            "bst_tree": dsa_engine.bst.get_tree_snapshot(max_depth=3),
+            "bst_inorder_preview": [
+                {"id": b["id"], "title": b["title"], "author": b["author"], "isbn": b["isbn"]}
+                for b in dsa_engine.bst.inorder_traversal(limit=16)
+            ],
+            "linked_list_chain": dsa_engine.linked_list.get_chain_snapshot(limit=12),
+        }
+
+
+@app.get("/api/dsa/verify")
+def api_dsa_debug_verify() -> dict[str, Any]:
+    """Dedicated O(n) structural invariant & AVL balance verification debug endpoint."""
+    with engine_lock:
+        n_by_id = len(dsa_engine.by_id)
+        avl_ok = dsa_engine.bst.is_avl_balanced()
+        sizes_synced = (
+            dsa_engine.bst.size
+            == dsa_engine.linked_list.size
+            == len(dsa_engine.raw_books)
+            == len(dsa_engine.sorted_title_books)
+            == len(dsa_engine.sorted_title_keys)
+            == len(rec_engine.books_by_id)
+            == n_by_id
+        )
+        return {
+            "avl_balanced": avl_ok,
+            "sizes_synchronized": sizes_synced,
+            "counts": {
+                "by_id": n_by_id,
+                "bst": dsa_engine.bst.size,
+                "linked_list": dsa_engine.linked_list.size,
+                "raw_books": len(dsa_engine.raw_books),
+                "sorted_title_books": len(dsa_engine.sorted_title_books),
+                "sorted_title_keys": len(dsa_engine.sorted_title_keys),
+                "recommender_docs": len(rec_engine.books_by_id),
+            },
+            "bst_height": dsa_engine.bst.height(),
+            "bst_rotations": dsa_engine.bst.rotations,
+        }
 
 
 # ============================================================================
@@ -324,7 +373,11 @@ def api_borrow_book(payload: BorrowPayload) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    sync_in_memory_engines()
+    updated_book = get_book_by_id(payload.book_id)
+    if updated_book:
+        with engine_lock:
+            dsa_engine.update_book(updated_book)
+            rec_engine.upsert_book(updated_book)
     return {"message": "Book issued successfully.", "record": record}
 
 
@@ -335,7 +388,11 @@ def api_return_book(record_id: int) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    sync_in_memory_engines()
+    updated_book = get_book_by_id(int(record["book_id"]))
+    if updated_book:
+        with engine_lock:
+            dsa_engine.update_book(updated_book)
+            rec_engine.upsert_book(updated_book)
     return {"message": "Book returned successfully.", "record": record}
 
 
@@ -350,7 +407,7 @@ async def api_openlibrary_lookup(q: str = Query(..., min_length=2)) -> dict[str,
             "number_of_pages_median,ratings_average,cover_i,subject,publisher"
         ),
     }
-    headers = {"User-Agent": "AthenaSmartLibraryDSA/1.0"}
+    headers = {"User-Agent": "AthenaSmartLibraryDSA/1.1"}
     try:
         async with httpx.AsyncClient(headers=headers, timeout=12.0) as client:
             resp = await client.get("https://openlibrary.org/search.json", params=params)
