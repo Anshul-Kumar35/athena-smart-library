@@ -10,9 +10,13 @@ venv/
 env/
 ENV/
 
-# Local tunnel binary cache & local private PDFs
+# Local tunnel binary cache & local private PDFs / reports
 .tools/
 frontend/assets/papers/*.pdf
+Athena_Smart_Library_Project_Report.pdf
+docs/report_source.html
+docs/screenshots/04-circulation-modal.png
+docs/screenshots/05-dark-benchmark-ai.png
 
 # Environment variables
 .env
