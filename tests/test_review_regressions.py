@@ -298,6 +298,38 @@ class TestCodeReviewRegressions(unittest.TestCase):
                 verify = client.get("/api/dsa/verify").json()
                 self.assertTrue(verify["avl_balanced"])
                 self.assertTrue(verify["sizes_synchronized"])
+
+                # Issue 6: Direct API borrow with invalid USN must be rejected (422) by Pydantic
+                bad_usn = client.post(
+                    "/api/circulation/borrow",
+                    json={
+                        "book_id": bid,
+                        "borrower_name": "Direct Caller",
+                        "borrower_id": "XX",
+                        "days": 7,
+                    },
+                )
+                self.assertEqual(bad_usn.status_code, 422)
+
+                # Valid lowercase USN is normalized to uppercase and accepted
+                good_usn = client.post(
+                    "/api/circulation/borrow",
+                    json={
+                        "book_id": bid,
+                        "borrower_name": "Aarav Sharma",
+                        "borrower_id": "1bi25ri007",
+                        "days": 7,
+                    },
+                )
+                self.assertEqual(good_usn.status_code, 200)
+                self.assertEqual(good_usn.json()["record"]["borrower_id"], "1BI25RI007")
+
+                # Structure Explorer overview returns tree depth, rotations & probe highlights
+                overview = client.get("/api/dsa/overview", params={"q": "Temporary"}).json()
+                self.assertIn("bst_rotations", overview)
+                self.assertIn("bst_avl_balanced", overview)
+                self.assertIsNotNone(overview["bst_tree"])
+                self.assertIsNotNone(overview["probe_summary"])
             finally:
                 del_res = client.delete(f"/api/books/{bid}")
                 self.assertEqual(del_res.status_code, 200)

@@ -571,8 +571,10 @@ class BookBST:
             return {
                 "book_id": bid,
                 "title": title,
-                "short_title": title[:20] + "…" if len(title) > 21 else title,
+                "short_title": title[:22] + "…" if len(title) > 23 else title,
                 "depth": depth,
+                "node_height": node.node_height,
+                "balance_factor": self._balance_factor(node),
                 "highlighted": bid in hl,
                 "left": _serialize(node.left, depth + 1),
                 "right": _serialize(node.right, depth + 1),

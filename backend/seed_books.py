@@ -562,9 +562,17 @@ def _doc_to_book(
     isbn = _pick_best_isbn(doc.get("isbn") or [], fallback_idx)
     pub_year = int(doc.get("first_publish_year") or 2012)
     pages = int(doc.get("number_of_pages_median") or random.randint(240, 540))
+    raw_count = int(doc.get("ratings_count") or 0)
     raw_rating = doc.get("ratings_average")
-    rating = round(float(raw_rating), 2) if raw_rating else round(random.uniform(3.9, 4.7), 2)
-    ratings_count = int(doc.get("ratings_count") or random.randint(80, 1500))
+    if raw_rating and raw_count >= 5:
+        rating = round(float(raw_rating), 2)
+        ratings_count = raw_count
+    elif raw_rating and 0 < raw_count < 5:
+        rating = round(float(raw_rating), 2)
+        ratings_count = raw_count
+    else:
+        rating = 0.0
+        ratings_count = raw_count
     publishers = doc.get("publisher") or ["Pearson / MIT Press"]
     publisher = str(publishers[0]).strip()[:65]
     keywords = _clean_subject_tags(doc.get("subject") or [], default_kw)
@@ -748,17 +756,19 @@ async def fetch_books_from_web(target_minimum: int = 300) -> list[dict[str, Any]
             except Exception:
                 pass
 
-    # Realistic spread of ratings across >3.7 (Green), 2.1-3.7 (Brown), and <2.1 (Red)
-    brown_pool = [3.55, 3.20, 2.85, 3.40, 2.65, 3.10, 2.45, 3.60, 2.95, 3.30, 3.15, 2.75, 3.48, 2.50, 3.05, 2.90, 3.35, 2.60]
-    red_pool = [1.95, 1.75, 1.60, 1.88, 2.02, 1.55, 1.80, 1.92]
+    # Only apply tier-demo overrides to tail batch books (never iconic targeted classics!)
+    brown_pool = [3.55, 3.20, 2.85, 3.40, 2.65, 3.10, 2.45, 3.60, 2.95, 3.30]
+    red_pool = [1.95, 1.88, 2.02, 1.80]
 
     for i, b in enumerate(collected):
-        if b["category"] == "Research Papers":
+        if i < 150 or b["category"] == "Research Papers":
             continue
-        if i % 15 == 6 and brown_pool:
+        if i % 17 == 6 and brown_pool:
             b["rating"] = brown_pool.pop(0)
-        elif i % 34 == 13 and red_pool:
+            b["ratings_count"] = max(18, int(b.get("ratings_count") or 24))
+        elif i % 39 == 13 and red_pool:
             b["rating"] = red_pool.pop(0)
+            b["ratings_count"] = max(12, int(b.get("ratings_count") or 16))
 
     return collected
 

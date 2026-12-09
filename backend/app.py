@@ -14,7 +14,7 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from backend.database import (
     borrow_book,
@@ -108,11 +108,24 @@ class BookUpdatePayload(BaseModel):
     available_copies: Optional[int] = None
 
 
+USN_REGEX = re.compile(r"^1BI\d{2}[A-Z]{2,3}\d{3}$")
+
+
 class BorrowPayload(BaseModel):
     book_id: int
     borrower_name: str = Field(..., min_length=2)
-    borrower_id: str = Field(..., min_length=2)
+    borrower_id: str = Field(..., min_length=9, max_length=12)
     days: int = Field(default=14, ge=1, le=90)
+
+    @field_validator("borrower_id")
+    @classmethod
+    def validate_student_usn(cls, value: str) -> str:
+        cleaned = str(value or "").strip().upper()
+        if not USN_REGEX.fullmatch(cleaned):
+            raise ValueError(
+                "Invalid Student USN. Must match '1BI' + 2-digit year + 2-3 letter branch + 3-digit roll (e.g. 1BI25RI007 or 1BI24CS100)."
+            )
+        return cleaned
 
 
 class DiscoverRecommendPayload(BaseModel):
@@ -276,17 +289,51 @@ def api_benchmark_search(
 
 
 @app.get("/api/dsa/overview")
-def api_dsa_overview() -> dict[str, Any]:
+def api_dsa_overview(q: str = Query(default="")) -> dict[str, Any]:
     with engine_lock:
+        highlight_tree: set[int] = set()
+        highlight_dll: set[int] = set()
+        probe_summary: Optional[dict[str, Any]] = None
+
+        if q.strip():
+            bst_probe = dsa_engine.bst.search(q.strip(), field="title", capture_trace=True)
+            matched_ids = {int(b["id"]) for b in bst_probe["results"]}
+            visited_ids = {
+                int(step["book_id"])
+                for step in bst_probe.get("trace", [])
+                if "book_id" in step
+            }
+            highlight_tree = visited_ids | matched_ids
+            highlight_dll = matched_ids
+            probe_summary = {
+                "query": q.strip(),
+                "mode": bst_probe.get("mode", ""),
+                "comparisons": bst_probe["comparisons"],
+                "nodes_visited": bst_probe["nodes_visited"],
+                "elapsed_us": bst_probe["elapsed_us"],
+                "match_count": len(bst_probe["results"]),
+                "trace": bst_probe.get("trace", [])[:12],
+            }
+
         return {
             "bst_height": dsa_engine.bst.height(),
             "bst_size": dsa_engine.bst.size,
-            "bst_tree": dsa_engine.bst.get_tree_snapshot(max_depth=3),
+            "bst_rotations": dsa_engine.bst.rotations,
+            "bst_avl_balanced": dsa_engine.bst.is_avl_balanced(),
+            "sorted_array_length": len(dsa_engine.sorted_title_books),
+            "indexed_keywords": len(rec_engine.keyword_index),
+            "indexed_tokens": len(rec_engine.title_token_index),
+            "bst_tree": dsa_engine.bst.get_tree_snapshot(
+                max_depth=3, highlight_ids=highlight_tree
+            ),
             "bst_inorder_preview": [
                 {"id": b["id"], "title": b["title"], "author": b["author"], "isbn": b["isbn"]}
                 for b in dsa_engine.bst.inorder_traversal(limit=16)
             ],
-            "linked_list_chain": dsa_engine.linked_list.get_chain_snapshot(limit=12),
+            "linked_list_chain": dsa_engine.linked_list.get_chain_snapshot(
+                limit=10, highlight_ids=highlight_dll
+            ),
+            "probe_summary": probe_summary,
         }
 
 

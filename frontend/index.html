@@ -31,7 +31,7 @@
         </div>
         <div class="brand-copy">
           <div class="brand-title">Athena</div>
-          <div class="brand-subtitle">Archival Catalog &amp; Discovery Press</div>
+          <div class="brand-subtitle">Archival Catalog &amp; Discovery</div>
         </div>
       </div>
 
@@ -49,6 +49,15 @@
             <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
           </svg>
           <span>For You</span>
+        </button>
+        <button class="nav-tab" data-tab="structures">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+            <circle cx="12" cy="5" r="2.5" />
+            <circle cx="6" cy="18" r="2.5" />
+            <circle cx="18" cy="18" r="2.5" />
+            <path d="M10.8 7.2 7.2 15.8M13.2 7.2l3.6 8.6" />
+          </svg>
+          <span>Structure Explorer</span>
         </button>
         <button class="nav-tab" data-tab="management">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
@@ -69,7 +78,7 @@
             <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" />
             <circle cx="12" cy="12" r="1.2" fill="currentColor" />
           </svg>
-          <span>Surprise Me</span>
+          <span class="hide-xs">Surprise Me</span>
         </button>
 
         <button class="theme-toggle-btn" id="themeToggleBtn" title="Switch Dark / Light Mode"
@@ -119,53 +128,73 @@
               AI textbooks, and celebrated literary series — indexed for microsecond discovery.
             </p>
 
-            <!-- Editorial Command Search Bar -->
-            <div class="hero-search-bar" id="heroSearchShell">
-              <div class="search-input-wrap">
-                <svg class="search-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  stroke-width="2">
-                  <circle cx="11" cy="11" r="8" />
-                  <path d="m21 21-4.3-4.3" />
-                </svg>
-                <input type="text" id="catalogSearchInput"
-                  placeholder="Search titles, authors, ISBN…" autocomplete="off" />
-                <kbd class="search-kbd-hint" id="searchKbdHint" title="Press / to focus search">/</kbd>
-                <button class="clear-input-btn hidden" id="catalogClearBtn" title="Clear search">&times;</button>
+            <!-- Spacious Two-Tier Editorial Command Search Box (Zero Placeholder Clipping) -->
+            <div class="hero-search-card" id="heroSearchShell">
+              <div class="search-primary-row">
+                <div class="search-input-wrap">
+                  <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2">
+                    <circle cx="11" cy="11" r="8" />
+                    <path d="m21 21-4.3-4.3" />
+                  </svg>
+                  <input type="text" id="catalogSearchInput"
+                    placeholder="Search titles, authors, ISBN, or DOI…" autocomplete="off" />
+                  <kbd class="search-kbd-hint" id="searchKbdHint" title="Press / to focus search">/</kbd>
+                  <button class="clear-input-btn hidden" id="catalogClearBtn" type="button" title="Clear search">&times;</button>
+                </div>
+
+                <button class="btn btn-primary search-submit-btn" id="catalogSearchBtn" type="button">Search</button>
               </div>
 
-              <div class="search-controls-cluster">
-                <select id="catalogSearchField" class="select-control search-field-select" title="Search Field Scope">
-                  <option value="all">All Fields</option>
-                  <option value="title">Title Only</option>
-                  <option value="author">Author</option>
-                  <option value="keyword">Keywords</option>
-                  <option value="isbn">ISBN / DOI</option>
-                </select>
+              <div class="search-toolbar-row">
+                <div class="search-selects-group">
+                  <label class="toolbar-mini-label" for="catalogSearchField">Scope</label>
+                  <select id="catalogSearchField" class="select-control search-field-select" title="Search Field Scope">
+                    <option value="all">All Fields</option>
+                    <option value="title">Title Only</option>
+                    <option value="author">Author</option>
+                    <option value="keyword">Keywords</option>
+                    <option value="isbn">ISBN / DOI</option>
+                  </select>
 
-                <select id="catalogSearchAlgo" class="select-control search-mode-select" title="Search Engine">
-                  <option value="bst">AVL Tree (BST)</option>
-                  <option value="binary">Binary Search</option>
-                  <option value="jump">Jump Search (√n)</option>
-                  <option value="linked_list">Linked List</option>
-                  <option value="linear">Linear Scan</option>
-                  <option value="python_builtin">Python Built-in</option>
-                </select>
+                  <label class="toolbar-mini-label" for="catalogSearchAlgo">Engine</label>
+                  <select id="catalogSearchAlgo" class="select-control search-mode-select" title="Search Engine">
+                    <option value="bst">AVL Tree (BST)</option>
+                    <option value="binary">Binary Search</option>
+                    <option value="jump">Jump Search (√n)</option>
+                    <option value="linked_list">Linked List</option>
+                    <option value="linear">Linear Scan</option>
+                    <option value="python_builtin">Python Built-in</option>
+                  </select>
+                </div>
 
-                <button class="btn btn-primary" id="catalogSearchBtn" type="button">Search</button>
-                <button class="btn btn-secondary" id="compareSearchTimesHeroBtn" type="button"
-                  title="Benchmark execution time across all 6 search algorithms">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="13" r="8" />
-                    <path d="M12 9v4l2.5 1.5M9 2h6" />
-                  </svg>
-                  <span>Benchmark</span>
-                </button>
+                <div class="search-QuickActions-group">
+                  <button class="btn btn-secondary btn-sm" id="compareSearchTimesHeroBtn" type="button"
+                    title="Benchmark execution time across all 6 search algorithms">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="13" r="8" />
+                      <path d="M12 9v4l2.5 1.5M9 2h6" />
+                    </svg>
+                    <span>Benchmark</span>
+                  </button>
+
+                  <button class="btn btn-ghost btn-sm" id="heroOpenStructuresBtn" type="button"
+                    title="Inspect live AVL Tree levels, rotations & Doubly Linked List">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <circle cx="12" cy="5" r="2.3" />
+                      <circle cx="6" cy="18" r="2.3" />
+                      <circle cx="18" cy="18" r="2.3" />
+                      <path d="M10.8 7.2 7.2 15.8M13.2 7.2l3.6 8.6" />
+                    </svg>
+                    <span>Tree &amp; List</span>
+                  </button>
+                </div>
               </div>
             </div>
 
             <!-- Dynamic Quick-Query Prompts -->
             <div class="quick-prompts-row">
-              <span class="prompts-label">Try instant lookup:</span>
+              <span class="prompts-label">Try lookup:</span>
               <button type="button" class="prompt-chip" data-q="Probabilistic" data-field="title">Probabilistic</button>
               <button type="button" class="prompt-chip" data-q="Artificial" data-field="title">Artificial</button>
               <button type="button" class="prompt-chip" data-q="Harry Potter" data-field="title">Harry Potter</button>
@@ -195,7 +224,7 @@
           <!-- Right Dynamic Stage: Interactive 3D Fanned Volume Deck & Live Curator Card -->
           <div class="hero-curator-stage" id="heroCuratorStage">
             <div class="curator-header-bar">
-              <span class="curator-kicker">CURATOR’S ROTATING FOLIO</span>
+              <span class="curator-kicker">Curator’s Rotating Folio</span>
               <div class="curator-nav-btns">
                 <button type="button" class="curator-step-btn" id="heroDeckPrevBtn" aria-label="Previous featured book">&larr;</button>
                 <span class="curator-index-mono" id="heroDeckCounter">01 / 05</span>
@@ -315,7 +344,7 @@
       <div class="benchmark-drawer card hidden" id="searchBenchmarkDrawer">
         <div class="card-header-row" style="margin-bottom:0.85rem;">
           <div>
-            <div class="chrono-eyebrow">EMPIRICAL LATENCY CHRONOGRAPH • GC SUSPENDED • PRECOMPUTED KEYS</div>
+            <div class="chrono-eyebrow">Empirical Latency Chronograph • GC Suspended • Precomputed Keys</div>
             <h3>Execution Time Comparison — <span id="benchQueryTitle">Query</span></h3>
             <p class="card-sub">
               Median latency over <span id="benchRepeatsLabel">25</span> in-memory sweeps across
@@ -323,7 +352,10 @@
               Click any engine row to switch live search.
             </p>
           </div>
-          <button type="button" class="btn btn-ghost btn-xs" id="closeBenchmarkDrawerBtn">&times; Close</button>
+          <div style="display:flex; gap:0.5rem; align-items:center;">
+            <button type="button" class="btn btn-secondary btn-xs" id="benchInspectTreeBtn">Inspect in Structure Explorer &rarr;</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="closeBenchmarkDrawerBtn">&times; Close</button>
+          </div>
         </div>
         <div class="bench-rows" id="benchmarkRowsContainer"></div>
       </div>
@@ -338,7 +370,7 @@
     <section class="tab-panel" id="panel-recommendations">
       <div class="section-header editorial-section-head">
         <div>
-          <span class="section-kicker">CONTENT-BASED DISCOVERY STUDIO</span>
+          <span class="section-kicker">Content-Based Discovery Studio</span>
           <h2>Curated For Your Reading Desk</h2>
           <p>Toggle specializations, literary genres, or topic tags — rankings update live via Inverted Token Indexes
             and bottom-up Binary Max-Heap selection.</p>
@@ -411,14 +443,121 @@
     </section>
 
     <!-- ===================================================================== -->
-    <!-- VIEW 3: LIBRARY MANAGEMENT & STUDENT CIRCULATION                      -->
+    <!-- VIEW 3: LIVE STRUCTURE EXPLORER (AVL TREE + ROTATIONS + LINKED LIST)  -->
+    <!-- ===================================================================== -->
+    <section class="tab-panel" id="panel-structures">
+      <div class="section-header management-header">
+        <div>
+          <span class="section-kicker">In-Memory Index Telemetry</span>
+          <h2>Live Data Structure Explorer</h2>
+          <p>Inspect the live top levels of the self-balancing AVL Binary Search Tree, rotation telemetry, and
+            bidirectional Doubly Linked List nodes synchronized with SQLite.</p>
+        </div>
+        <div class="header-btn-group">
+          <button class="btn btn-ghost btn-sm" id="refreshStructuresBtn" type="button">
+            ↻ Refresh Snapshot
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Structural Metrics Strip -->
+      <div class="structure-metrics-grid mb-24">
+        <div class="card struct-metric-card">
+          <span class="struct-metric-label">AVL Tree Height</span>
+          <div class="struct-metric-value" id="structBstHeight">—</div>
+          <span class="struct-metric-sub" id="structBstBoundNote">Guaranteed O(log n) depth</span>
+        </div>
+        <div class="card struct-metric-card">
+          <span class="struct-metric-label">AVL Rebalance Rotations</span>
+          <div class="struct-metric-value" id="structBstRotations">0</div>
+          <span class="struct-metric-sub">LL / RR / LR / RL rotations</span>
+        </div>
+        <div class="card struct-metric-card">
+          <span class="struct-metric-label">AVL Invariant Check</span>
+          <div class="struct-metric-value emerald-text" id="structAvlStatus">Verified</div>
+          <span class="struct-metric-sub">|BF| ≤ 1 across all <strong id="structBstSize">0</strong> nodes</span>
+        </div>
+        <div class="card struct-metric-card">
+          <span class="struct-metric-label">Doubly Linked List &amp; Tokens</span>
+          <div class="struct-metric-value" id="structDllSize">0</div>
+          <span class="struct-metric-sub"><span id="structTokenCount">0</span> indexed title tokens</span>
+        </div>
+      </div>
+
+      <!-- Interactive Prefix Path Highlighter -->
+      <div class="card mb-24">
+        <div class="struct-probe-bar">
+          <div class="flex-1" style="min-width: 200px;">
+            <label class="field-label" for="structProbeInput">Trace Live Title-Prefix Path on AVL Tree &amp; Linked List</label>
+            <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+              <input type="text" id="structProbeInput" class="text-input flex-1"
+                placeholder="Type a title prefix (e.g. Probabilistic, Modern, Deep, Harry)…" />
+              <button type="button" class="btn btn-primary" id="structRunProbeBtn">Trace Path</button>
+              <button type="button" class="btn btn-ghost" id="structClearProbeBtn">Clear</button>
+            </div>
+          </div>
+          <div class="struct-sample-chips">
+            <span class="helper-label">Sample Probes:</span>
+            <button type="button" class="prompt-chip js-struct-chip" data-probe="Probabilistic">Probabilistic</button>
+            <button type="button" class="prompt-chip js-struct-chip" data-probe="Modern">Modern</button>
+            <button type="button" class="prompt-chip js-struct-chip" data-probe="Deep">Deep</button>
+            <button type="button" class="prompt-chip js-struct-chip" data-probe="Harry">Harry</button>
+          </div>
+        </div>
+        <div id="structProbeSummary" class="struct-probe-summary hidden"></div>
+      </div>
+
+      <!-- Top 4 Levels of the Self-Balancing AVL Tree -->
+      <div class="card mb-24">
+        <div class="card-header-row">
+          <div>
+            <h3>Self-Balancing AVL Binary Search Tree (Top 4 Levels: Depth 0 → 3)</h3>
+            <p class="card-sub">Keyed by <code>(normalized_title, book_id)</code>. Highlighted nodes mark the active search probe path; click any node to inspect its volume.</p>
+          </div>
+          <div class="struct-legend">
+            <span class="legend-item"><i class="legend-dot normal"></i> Tree Node</span>
+            <span class="legend-item"><i class="legend-dot visited"></i> Visited / Matched Path</span>
+          </div>
+        </div>
+
+        <div class="avl-tree-viewport" id="avlTreeViewport">
+          <div class="empty-state-sm">Loading AVL tree levels…</div>
+        </div>
+      </div>
+
+      <!-- Doubly Linked List Chain + In-Order Preview -->
+      <div class="structure-bottom-grid">
+        <div class="card">
+          <div class="card-header-row">
+            <div>
+              <h3>Doubly Linked List Pointer Chain (<code>HEAD ⇄ TAIL</code>)</h3>
+              <p class="card-sub" id="dllHeaderMeta">Bidirectional <code>prev</code> / <code>next</code> node pointers supporting O(1) end insertion.</p>
+            </div>
+          </div>
+          <div class="dll-chain-wrap" id="dllChainContainer"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header-row">
+            <div>
+              <h3>AVL In-Order Lexicographical Slice</h3>
+              <p class="card-sub">First 12 titles yielded by <code>Left → Root → Right</code> traversal.</p>
+            </div>
+          </div>
+          <div class="inorder-list-wrap" id="bstInorderContainer"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 4: LIBRARY MANAGEMENT & STUDENT CIRCULATION                      -->
     <!-- ===================================================================== -->
     <section class="tab-panel" id="panel-management">
       <div class="section-header management-header">
         <div>
-          <span class="section-kicker">REGISTRAR &amp; CIRCULATION LEDGER</span>
+          <span class="section-kicker">Registrar &amp; Circulation Ledger</span>
           <h2>Library Desk &amp; Student Circulation</h2>
-          <p>Issue volumes with instant title autocomplete, validate <code>1BI</code> student USNs, and manage live shelf stock.</p>
+          <p>Issue volumes with instant title autocomplete, enforce server-validated <code>1BI</code> student USNs, and manage paginated shelf stock.</p>
         </div>
         <div class="header-btn-group">
           <button class="btn btn-secondary" id="openNewBorrowEntryBtn">
@@ -446,7 +585,7 @@
         <div class="card-header-row">
           <div>
             <h3>Student Circulation Desk</h3>
-            <p class="card-sub">Active loans, <code>1BI</code> Student USNs, due dates, and one-click returns.</p>
+            <p class="card-sub">Active loans, server-validated <code>1BI</code> Student USNs, due dates, and one-click returns.</p>
           </div>
           <div style="display:flex; gap:0.65rem; align-items:center; flex-wrap:wrap;">
             <button class="btn btn-primary btn-sm" id="openBorrowDeskBtn">
@@ -479,16 +618,24 @@
         </div>
       </div>
 
-      <!-- Complete Catalog Inventory Table (Rating Removed & Wide Single-Line Shelf Column) -->
-      <div class="card">
+      <!-- Paginated Complete Catalog Inventory Table (20 rows per page default) -->
+      <div class="card" id="mgmtInventoryCard">
         <div class="card-header-row">
           <div>
             <h3>Complete Catalog Inventory (<span id="mgmtTotalCount">0</span>)</h3>
-            <p class="card-sub">Full archival shelf index of monographs, engineering textbooks, and research papers.</p>
+            <p class="card-sub">Paginated archival shelf index of monographs, engineering textbooks, and research papers.</p>
           </div>
-          <div class="mgmt-filter-wrap">
+          <div class="mgmt-controls-row">
             <input type="text" id="mgmtFilterInput" class="text-input input-sm"
-              placeholder="Filter by title, author, shelf code, ISBN/DOI…" />
+              placeholder="Filter by title, author, shelf, ISBN…" />
+            <label class="inline-label">
+              Rows:
+              <select id="mgmtPageSizeSelect" class="select-control select-sm">
+                <option value="20" selected>20 / page</option>
+                <option value="50">50 / page</option>
+                <option value="100">100 / page</option>
+              </select>
+            </label>
           </div>
         </div>
 
@@ -507,6 +654,8 @@
             <tbody id="mgmtInventoryTbody"></tbody>
           </table>
         </div>
+
+        <div class="table-pagination-bar" id="mgmtPaginationBar"></div>
       </div>
     </section>
   </main>
@@ -681,8 +830,8 @@
 
         <!-- Student USN with 1BI Prefilled Standard & Branch Quick-Select -->
         <div class="form-group">
-          <label for="borrowerId">Student USN * <small style="font-weight:400; color:var(--text-muted);">(Standard
-              prefix <code>1BI</code> + Year + Branch + Roll, e.g. <code>1BI25RI007</code> or
+          <label for="borrowerId">Student USN * <small style="font-weight:400; color:var(--text-muted);">(Server-enforced
+              pattern: <code>1BI</code> + Year + Branch + Roll, e.g. <code>1BI25RI007</code> or
               <code>1BI24CS100</code>)</small></label>
           <input type="text" id="borrowerId" class="text-input usn-input" value="1BI" placeholder="1BI25RI007"
             maxlength="12" required />

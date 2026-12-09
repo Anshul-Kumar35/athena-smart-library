@@ -1,9 +1,11 @@
 /**
- * Athena — Archival Catalog & Discovery Press
- * Interactive Frontend Controller with Dynamic Motion, 3D Fanned Deck & Live Chronograph
+ * Athena — Archival Catalog & Discovery
+ * Interactive Frontend Controller with Dynamic Motion, 3D Fanned Deck,
+ * Vote-Count-Guarded Rating Badges, Live Structure Explorer & Inventory Pagination
  */
 
 const SHELF_PREVIEW_COUNT = 4;
+const MIN_RELIABLE_RATING_VOTES = 10;
 
 const PREFERRED_CATEGORY_ORDER = [
   'Robotics & Autonomous Systems',
@@ -29,6 +31,9 @@ const state = {
   selectedRecCategories: new Set(['Robotics & Autonomous Systems', 'Artificial Intelligence & ML']),
   selectedRecKeywords: new Set(['robotics', 'artificial intelligence']),
   circulationFilter: 'borrowed',
+  mgmtPage: 1,
+  mgmtPageSize: 20,
+  structureProbeQuery: '',
   shelfObserver: null,
   shelfPages: new Map(),
   heroDeckBooks: [],
@@ -40,7 +45,7 @@ const state = {
 };
 
 /* ==========================================================================
-   Theme, Scroll Progress, Gliding Nav Indicator & Rating Badge Helpers
+   Theme, Scroll Progress, Gliding Nav Indicator & Vote-Count Rating Badges
    ========================================================================== */
 
 function initTheme() {
@@ -108,13 +113,39 @@ function getRatingBadgeClass(rating) {
   return 'rating-brown';
 }
 
-function renderRatingBadge(rating) {
-  if (rating === null || rating === undefined || rating === '' || Number(rating) <= 0) {
-    return `<span class="rating-badge rating-brown" title="Unrated archival item">Unrated</span>`;
+function formatVoteCount(count) {
+  const n = Number(count) || 0;
+  if (n >= 1000) {
+    return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
   }
-  const val = Number(rating);
+  return String(n);
+}
+
+function renderRatingBadge(rating, ratingsCount = null) {
+  const val = Number(rating ?? 0);
+  const hasCount = ratingsCount !== null && ratingsCount !== undefined && ratingsCount !== '';
+  const count = hasCount ? Number(ratingsCount) : null;
+
+  if (!val || val <= 0) {
+    return `<span class="rating-badge rating-unrated" title="No reader rating recorded">Unrated</span>`;
+  }
+
+  if (count !== null && count < MIN_RELIABLE_RATING_VOTES) {
+    const label = count > 0 ? `Few votes (${count})` : 'Unrated';
+    return `<span class="rating-badge rating-unrated" title="Hidden star average: Open Library sample has fewer than ${MIN_RELIABLE_RATING_VOTES} votes (${count})">${label}</span>`;
+  }
+
   const cls = getRatingBadgeClass(val);
-  return `<span class="rating-badge ${cls}">★ ${val.toFixed(2)}</span>`;
+  const countHtml =
+    count !== null
+      ? `<small class="rating-votes">(${formatVoteCount(count)})</small>`
+      : '';
+  const titleAttr =
+    count !== null
+      ? `Rated ${val.toFixed(2)} / 5 across ${count.toLocaleString()} votes`
+      : `Rated ${val.toFixed(2)} / 5`;
+
+  return `<span class="rating-badge ${cls}" title="${titleAttr}">★ ${val.toFixed(2)}${countHtml}</span>`;
 }
 
 function escapeHtml(str) {
@@ -148,7 +179,11 @@ async function apiFetch(url, options = {}, retries = 5) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.detail || `Request failed (${res.status})`);
+        let msg = data.detail || `Request failed (${res.status})`;
+        if (Array.isArray(data.detail)) {
+          msg = data.detail.map((d) => d.msg || JSON.stringify(d)).join('; ');
+        }
+        throw new Error(msg);
       }
       return data;
     } catch (err) {
@@ -171,8 +206,8 @@ function renderCoverHtml(book) {
     return `
       <div class="fallback-cover ${isPaper ? 'paper-cover' : ''}">
         ${isPaper ? '<span class="paper-tag-mini">JOURNAL / PAPER</span>' : '<span class="paper-tag-mini">MONOGRAPH</span>'}
-        <strong>${safeTitle.slice(0, 44)}</strong>
-        <span>${safeAuthor.slice(0, 24)}</span>
+        <strong>${safeTitle}</strong>
+        <span>${safeAuthor}</span>
       </div>
       <img
         src="${escapeHtml(book.cover_url)}"
@@ -187,8 +222,8 @@ function renderCoverHtml(book) {
   return `
     <div class="fallback-cover ${isPaper ? 'paper-cover' : ''}">
       ${isPaper ? '<span class="paper-tag-mini">RESEARCH PAPER</span>' : '<span class="paper-tag-mini">ARCHIVE VOL.</span>'}
-      <strong>${safeTitle.slice(0, 44)}</strong>
-      <span>${safeAuthor.slice(0, 24)}</span>
+      <strong>${safeTitle}</strong>
+      <span>${safeAuthor}</span>
     </div>
   `;
 }
@@ -257,6 +292,8 @@ function switchTab(tabId) {
     if (!document.getElementById('recResultsGrid').children.length) {
       runPreferenceRecommendations();
     }
+  } else if (tabId === 'structures') {
+    loadStructureExplorer(state.structureProbeQuery);
   } else if (tabId === 'management') {
     loadCirculation();
     renderManagementInventory();
@@ -399,14 +436,16 @@ function updateHeroDeckPositions() {
     metaEl.innerHTML = `
       <div class="curator-meta-info">
         <span class="curator-meta-cat">${escapeHtml(activeBook.category)} • ${escapeHtml(activeBook.shelf_location)}</span>
-        <div class="curator-meta-title" title="${escapeHtml(activeBook.title)}">${escapeHtml(activeBook.title)}</div>
-        <div class="curator-meta-sub">${escapeHtml(activeBook.author)} (${activeBook.publish_year || 'Archive'})</div>
+        <div class="curator-meta-title">${escapeHtml(activeBook.title)}</div>
       </div>
-      <div style="display:flex; gap:0.4rem; flex-shrink:0;">
-        <button type="button" class="btn btn-ghost btn-xs" id="heroInspectActiveBtn">Folio</button>
-        <button type="button" class="btn btn-primary btn-xs" id="heroBorrowActiveBtn" ${!inStock ? 'disabled' : ''}>
-          ${inStock ? 'Borrow' : 'Out'}
-        </button>
+      <div class="curator-meta-bottom-row">
+        <div class="curator-meta-sub">${escapeHtml(activeBook.author)} (${activeBook.publish_year || 'Archive'})</div>
+        <div style="display:flex; gap:0.4rem; flex-shrink:0;">
+          <button type="button" class="btn btn-ghost btn-xs" id="heroInspectActiveBtn">Folio</button>
+          <button type="button" class="btn btn-primary btn-xs" id="heroBorrowActiveBtn" ${!inStock ? 'disabled' : ''}>
+            ${inStock ? 'Borrow' : 'Out'}
+          </button>
+        </div>
       </div>
     `;
     metaEl.querySelector('#heroInspectActiveBtn')?.addEventListener('click', () => {
@@ -717,7 +756,7 @@ function buildCleanBookCardHtml(book, cardIdx = 0) {
         <div class="book-info">
           <div class="book-cat-row">
             <span class="book-category-tag">${escapeHtml(book.category)}</span>
-            ${renderRatingBadge(book.rating)}
+            ${renderRatingBadge(book.rating, book.ratings_count)}
           </div>
           <h3 class="book-title" title="${escapeHtml(book.title)}">${escapeHtml(book.title)}</h3>
           <p class="book-author">${escapeHtml(book.author)}</p>
@@ -800,7 +839,6 @@ async function renderSearchBenchmarkDrawer(queryOverride = null) {
 
   drawer.classList.remove('hidden');
 
-  // Animate bar widths from 0 -> target width on next frame
   requestAnimationFrame(() => {
     container.querySelectorAll('.bench-bar-fill').forEach((bar) => {
       bar.style.width = bar.dataset.targetWidth;
@@ -819,7 +857,7 @@ function renderBookCardsInto(books, container) {
   if (!books.length) {
     container.innerHTML = `
       <div class="card empty-state-sm" style="grid-column: 1 / -1;">
-        No volumes matched your query in the selected scope. Try switching Field Scope to “All Fields” or testing another keyword.
+        No volumes matched your query in the selected scope. Try switching Scope to “All Fields” or testing another keyword.
       </div>`;
     return;
   }
@@ -996,7 +1034,7 @@ function renderRecommendationCards(recItems) {
           <div>
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.7rem;">
               <span class="match-score-pill">${match_score}% Match</span>
-              ${renderRatingBadge(book.rating)}
+              ${renderRatingBadge(book.rating, book.ratings_count)}
             </div>
 
             <div class="book-card-top">
@@ -1033,6 +1071,214 @@ function renderRecommendationCards(recItems) {
 }
 
 /* ==========================================================================
+   VIEW 3: Live Structure Explorer (AVL Tree Top Levels + Rotations + DLL)
+   ========================================================================== */
+
+async function loadStructureExplorer(probeQuery = '') {
+  state.structureProbeQuery = probeQuery.trim();
+  const probeInput = document.getElementById('structProbeInput');
+  if (probeInput && probeInput.value.trim() !== state.structureProbeQuery) {
+    probeInput.value = state.structureProbeQuery;
+  }
+
+  const qParam = state.structureProbeQuery
+    ? `?q=${encodeURIComponent(state.structureProbeQuery)}`
+    : '';
+  const data = await apiFetch(`/api/dsa/overview${qParam}`);
+
+  const n = Number(data.bst_size || 0);
+  const h = Number(data.bst_height || 0);
+  const idealMin = n > 0 ? Math.ceil(Math.log2(n + 1)) : 0;
+  const avlMax = n > 0 ? Math.floor(1.44 * Math.log2(n + 2)) : 0;
+
+  document.getElementById('structBstHeight').textContent = h;
+  document.getElementById('structBstBoundNote').textContent =
+    n > 0 ? `Ideal min: ${idealMin} • AVL max bound: ≤ ${avlMax}` : 'Empty tree';
+  document.getElementById('structBstRotations').textContent = data.bst_rotations ?? 0;
+  document.getElementById('structBstSize').textContent = n;
+
+  const statusEl = document.getElementById('structAvlStatus');
+  const balanced = data.bst_avl_balanced !== false;
+  statusEl.textContent = balanced ? 'Verified' : 'Unbalanced';
+  statusEl.classList.toggle('emerald-text', balanced);
+
+  const dllChain = data.linked_list_chain || {};
+  document.getElementById('structDllSize').textContent = dllChain.size ?? n;
+  document.getElementById('structTokenCount').textContent = data.indexed_tokens ?? 0;
+
+  const summaryEl = document.getElementById('structProbeSummary');
+  if (data.probe_summary) {
+    const ps = data.probe_summary;
+    summaryEl.innerHTML = `
+      <strong>AVL Prefix Probe “${escapeHtml(ps.query)}”:</strong>
+      visited <code>${ps.nodes_visited}</code> nodes (${ps.comparisons} comparisons) in
+      <code>${Number(ps.elapsed_us).toFixed(2)} µs</code> —
+      <strong>${ps.match_count}</strong> title match${ps.match_count === 1 ? '' : 'es'}
+      (<code>${escapeHtml(ps.mode)}</code>).
+    `;
+    summaryEl.classList.remove('hidden');
+  } else {
+    summaryEl.classList.add('hidden');
+  }
+
+  renderAvlTreeSvg(data.bst_tree);
+  renderDllChain(dllChain);
+  renderInorderPreview(data.bst_inorder_preview || []);
+}
+
+function renderAvlTreeSvg(rootNode) {
+  const viewport = document.getElementById('avlTreeViewport');
+  if (!rootNode) {
+    viewport.innerHTML = `<div class="empty-state-sm">AVL Tree is currently empty.</div>`;
+    return;
+  }
+
+  const svgW = 1040;
+  const svgH = 385;
+  const nodeW = 118;
+  const nodeH = 54;
+  const levelY = [38, 128, 222, 316];
+
+  const positioned = [];
+  const edges = [];
+
+  function layout(node, depth, xMin, xMax, parentPos = null) {
+    if (!node || depth > 3) return;
+    const cx = (xMin + xMax) / 2;
+    const cy = levelY[depth];
+    const current = { ...node, cx, cy };
+    positioned.push(current);
+
+    if (parentPos) {
+      edges.push({
+        x1: parentPos.cx,
+        y1: parentPos.cy + nodeH / 2,
+        x2: cx,
+        y2: cy - nodeH / 2,
+        highlighted: Boolean(parentPos.highlighted && node.highlighted),
+      });
+    }
+
+    layout(node.left, depth + 1, xMin, cx, current);
+    layout(node.right, depth + 1, cx, xMax, current);
+  }
+
+  layout(rootNode, 0, 12, svgW - 12, null);
+
+  const edgesSvg = edges
+    .map((e) => {
+      const midY = (e.y1 + e.y2) / 2;
+      return `<path class="avl-edge ${e.highlighted ? 'highlighted' : ''}" d="M ${e.x1} ${e.y1} C ${e.x1} ${midY}, ${e.x2} ${midY}, ${e.x2} ${e.y2}" />`;
+    })
+    .join('');
+
+  const nodesSvg = positioned
+    .map((n) => {
+      const x = n.cx - nodeW / 2;
+      const y = n.cy - nodeH / 2;
+      const label = n.title.length > 15 ? `${n.title.slice(0, 14)}…` : n.title;
+      const bf = Number(n.balance_factor ?? 0);
+      const bfStr = bf > 0 ? `+${bf}` : String(bf);
+      const hVal = n.node_height ?? '—';
+      return `
+        <g class="avl-node-group ${n.highlighted ? 'highlighted' : ''}" data-tree-book-id="${n.book_id}">
+          <title>${escapeHtml(n.title)} (ID #${n.book_id}, Subtree h=${hVal}, BF=${bfStr})</title>
+          <rect class="avl-node-rect" x="${x}" y="${y}" width="${nodeW}" height="${nodeH}" rx="10" />
+          <text class="avl-node-title" x="${n.cx}" y="${y + 22}" text-anchor="middle">${escapeHtml(label)}</text>
+          <text class="avl-node-meta" x="${n.cx}" y="${y + 40}" text-anchor="middle">#${n.book_id} • h:${hVal} • BF:${bfStr}</text>
+        </g>
+      `;
+    })
+    .join('');
+
+  viewport.innerHTML = `
+    <svg class="avl-svg" viewBox="0 0 ${svgW} ${svgH}" role="img" aria-label="AVL Binary Search Tree Top 4 Levels">
+      ${edgesSvg}
+      ${nodesSvg}
+    </svg>
+  `;
+
+  viewport.querySelectorAll('.avl-node-group').forEach((g) => {
+    g.addEventListener('click', () => {
+      openBookDetailModal(Number(g.dataset.treeBookId));
+    });
+  });
+}
+
+function renderDllChain(chain) {
+  const wrap = document.getElementById('dllChainContainer');
+  const nodes = chain.nodes || [];
+  if (!nodes.length) {
+    wrap.innerHTML = `<div class="empty-state-sm">Linked List is empty.</div>`;
+    return;
+  }
+
+  const metaEl = document.getElementById('dllHeaderMeta');
+  if (metaEl) {
+    metaEl.innerHTML = `Showing first <strong>${nodes.length}</strong> of <strong>${chain.size}</strong> bidirectional nodes (Tail: <em>${escapeHtml(chain.tail_title || '')}</em>).`;
+  }
+
+  const itemsHtml = nodes
+    .map(
+      (n) => `
+      <div class="dll-node-box ${n.highlighted ? 'highlighted' : ''}" data-dll-book-id="${n.book_id}"
+           title="${escapeHtml(n.title)} (prev: ${n.prev_id ?? 'NULL'}, next: ${n.next_id ?? 'NULL'})">
+        <div class="dll-node-top">
+          <span>[${n.index}]</span>
+          <span>#${n.book_id}</span>
+        </div>
+        <div class="dll-node-title">${escapeHtml(n.title)}</div>
+      </div>
+      <span class="dll-arrow" aria-hidden="true">&rlarr;</span>
+    `
+    )
+    .join('');
+
+  wrap.innerHTML = `
+    <span class="dll-pointer-cap">HEAD</span>
+    <span class="dll-arrow" aria-hidden="true">&rarr;</span>
+    ${itemsHtml}
+    <span class="dll-pointer-cap">${chain.truncated ? `… TAIL (${chain.size})` : 'NULL'}</span>
+  `;
+
+  wrap.querySelectorAll('.dll-node-box').forEach((box) => {
+    box.addEventListener('click', () => {
+      openBookDetailModal(Number(box.dataset.dllBookId));
+    });
+  });
+}
+
+function renderInorderPreview(items) {
+  const wrap = document.getElementById('bstInorderContainer');
+  if (!items.length) {
+    wrap.innerHTML = `<div class="empty-state-sm">No nodes indexed.</div>`;
+    return;
+  }
+  wrap.innerHTML = items
+    .slice(0, 12)
+    .map(
+      (b, idx) => `
+      <div class="inorder-row" data-inorder-id="${b.id}">
+        <div style="min-width:0;">
+          <strong style="display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+            ${idx + 1}. ${escapeHtml(b.title)}
+          </strong>
+          <small style="color:var(--text-secondary);">${escapeHtml(b.author)}</small>
+        </div>
+        <code>#${b.id}</code>
+      </div>
+    `
+    )
+    .join('');
+
+  wrap.querySelectorAll('.inorder-row').forEach((row) => {
+    row.addEventListener('click', () => {
+      openBookDetailModal(Number(row.dataset.inorderId));
+    });
+  });
+}
+
+/* ==========================================================================
    Book / Research Paper Detail Modal
    ========================================================================== */
 
@@ -1050,16 +1296,16 @@ async function openBookDetailModal(bookId) {
         ${renderCoverHtml(b)}
       </div>
       <div class="detail-meta flex-1">
-        <div style="display:flex; align-items:center; gap:0.6rem;">
+        <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
           <span class="book-category-tag">${escapeHtml(b.category)}</span>
-          ${renderRatingBadge(b.rating)}
+          ${renderRatingBadge(b.rating, b.ratings_count)}
         </div>
         <h2>${escapeHtml(b.title)}</h2>
         <div style="font-weight:600; color:var(--text-secondary); margin-bottom:0.45rem;">
           By ${escapeHtml(b.author)} • ${b.publish_year} (${escapeHtml(b.publisher)})
         </div>
 
-        <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:0.65rem;">
+        <div style="font-size:0.82rem; color:var(--text-muted); margin-bottom:0.65rem;">
           Identifier: <code>${escapeHtml(b.isbn)}</code> • ${b.pages} pages • Shelf <span class="shelf-badge">${escapeHtml(b.shelf_location)}</span>
         </div>
 
@@ -1101,11 +1347,11 @@ async function openBookDetailModal(bookId) {
             (r) => `
             <div class="mini-rec-card" data-rel-id="${r.book.id}">
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <span style="color:var(--accent-primary); font-family:'JetBrains Mono', monospace; font-size:0.71rem; font-weight:600;">${r.match_score}% Match</span>
-                ${renderRatingBadge(r.book.rating)}
+                <span style="color:var(--accent-primary); font-family:'JetBrains Mono', monospace; font-size:0.75rem; font-weight:600;">${r.match_score}% Match</span>
+                ${renderRatingBadge(r.book.rating, r.book.ratings_count)}
               </div>
               <div style="font-family:'Newsreader', Georgia, serif; font-weight:600; font-size:0.96rem; margin-bottom:2px;">${escapeHtml(r.book.title)}</div>
-              <div style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(r.book.author)}</div>
+              <div style="font-size:0.78rem; color:var(--text-secondary);">${escapeHtml(r.book.author)}</div>
             </div>
           `
           )
@@ -1139,7 +1385,7 @@ async function openBookDetailModal(bookId) {
 }
 
 /* ==========================================================================
-   VIEW 3: Management, Inventory & 1BI USN Circulation
+   VIEW 4: Management, Paginated Inventory (Default 20/Page) & USN Circulation
    ========================================================================== */
 
 async function loadCirculation() {
@@ -1161,7 +1407,7 @@ async function loadCirculation() {
           <td><code>#${r.id}</code></td>
           <td>
             <strong>${escapeHtml(r.book_title)}</strong><br/>
-            <small style="color:var(--text-muted); font-family:'JetBrains Mono', monospace;">${escapeHtml(r.book_isbn)}</small>
+            <small style="color:var(--text-secondary); font-family:'JetBrains Mono', monospace;">${escapeHtml(r.book_isbn)}</small>
           </td>
           <td>${escapeHtml(r.borrower_name)}</td>
           <td><code>${escapeHtml(r.borrower_id)}</code></td>
@@ -1176,7 +1422,7 @@ async function loadCirculation() {
             ${
               isBorrowed
                 ? `<button class="btn btn-primary btn-xs js-return-btn" data-rec="${r.id}">Return Copy</button>`
-                : `<span style="color:var(--text-muted); font-size:0.78rem;">Settled</span>`
+                : `<span style="color:var(--text-secondary); font-size:0.8rem;">Settled</span>`
             }
           </td>
         </tr>
@@ -1200,6 +1446,20 @@ async function loadCirculation() {
   });
 }
 
+function buildPaginationWindow(currentPage, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const pages = [1];
+  const start = Math.max(2, currentPage - 1);
+  const end = Math.min(totalPages - 1, currentPage + 1);
+  if (start > 2) pages.push('…');
+  for (let p = start; p <= end; p++) pages.push(p);
+  if (end < totalPages - 1) pages.push('…');
+  pages.push(totalPages);
+  return pages;
+}
+
 function renderManagementInventory() {
   const filterQ = document.getElementById('mgmtFilterInput').value.trim().toLowerCase();
   const sorted = [...state.allBooks].sort((a, b) => a.id - b.id);
@@ -1214,38 +1474,98 @@ function renderManagementInventory() {
     );
   });
 
-  document.getElementById('mgmtTotalCount').textContent = filtered.length;
-  const tbody = document.getElementById('mgmtInventoryTbody');
+  const totalItems = filtered.length;
+  document.getElementById('mgmtTotalCount').textContent = totalItems;
 
-  tbody.innerHTML = filtered
-    .map(
-      (b) => `
-      <tr>
-        <td><code>#${b.id}</code></td>
-        <td>
-          <strong>${escapeHtml(b.title)}</strong><br/>
-          <small style="color:var(--text-muted);">${escapeHtml(b.author)}</small>
-        </td>
-        <td>${escapeHtml(b.category)}</td>
-        <td class="shelf-col-cell">
-          <span class="shelf-badge">${escapeHtml(b.shelf_location)}</span>
-        </td>
-        <td>
-          <span class="avail-pill ${b.available_copies > 0 ? 'in-stock' : 'out-stock'}">
-            ${b.available_copies} / ${b.total_copies}
-          </span>
-        </td>
-        <td>
-          <div style="display:flex; gap:0.38rem;">
-            <button class="btn btn-ghost btn-xs js-mgmt-issue" data-id="${b.id}" ${b.available_copies <= 0 ? 'disabled' : ''}>Issue</button>
-            <button class="btn btn-ghost btn-xs js-mgmt-edit" data-id="${b.id}">Edit</button>
-            <button class="btn btn-danger-ghost btn-xs js-mgmt-del" data-id="${b.id}">Delete</button>
-          </div>
-        </td>
-      </tr>
-    `
-    )
-    .join('');
+  const pageSize = state.mgmtPageSize || 20;
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  if (state.mgmtPage > totalPages) state.mgmtPage = totalPages;
+  if (state.mgmtPage < 1) state.mgmtPage = 1;
+
+  const startIdx = (state.mgmtPage - 1) * pageSize;
+  const pageItems = filtered.slice(startIdx, startIdx + pageSize);
+
+  const tbody = document.getElementById('mgmtInventoryTbody');
+  if (!pageItems.length) {
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-state-sm">No volumes matched your inventory filter.</td></tr>`;
+  } else {
+    tbody.innerHTML = pageItems
+      .map(
+        (b) => `
+        <tr>
+          <td><code>#${b.id}</code></td>
+          <td>
+            <strong>${escapeHtml(b.title)}</strong><br/>
+            <small style="color:var(--text-secondary);">${escapeHtml(b.author)}</small>
+          </td>
+          <td>${escapeHtml(b.category)}</td>
+          <td class="shelf-col-cell">
+            <span class="shelf-badge">${escapeHtml(b.shelf_location)}</span>
+          </td>
+          <td>
+            <span class="avail-pill ${b.available_copies > 0 ? 'in-stock' : 'out-stock'}">
+              ${b.available_copies} / ${b.total_copies}
+            </span>
+          </td>
+          <td>
+            <div style="display:flex; gap:0.38rem;">
+              <button class="btn btn-ghost btn-xs js-mgmt-issue" data-id="${b.id}" ${b.available_copies <= 0 ? 'disabled' : ''}>Issue</button>
+              <button class="btn btn-ghost btn-xs js-mgmt-edit" data-id="${b.id}">Edit</button>
+              <button class="btn btn-danger-ghost btn-xs js-mgmt-del" data-id="${b.id}">Delete</button>
+            </div>
+          </td>
+        </tr>
+      `
+      )
+      .join('');
+  }
+
+  // Render Pagination Footer Bar
+  const pagBar = document.getElementById('mgmtPaginationBar');
+  if (pagBar) {
+    const shownStart = totalItems === 0 ? 0 : startIdx + 1;
+    const shownEnd = Math.min(totalItems, startIdx + pageItems.length);
+    const windowPages = buildPaginationWindow(state.mgmtPage, totalPages);
+
+    const pageBtnsHtml = windowPages
+      .map((p) => {
+        if (p === '…') {
+          return `<span style="padding:0 4px; color:var(--text-muted);">…</span>`;
+        }
+        return `<button type="button" class="page-num-btn ${p === state.mgmtPage ? 'active' : ''}" data-page="${p}">${p}</button>`;
+      })
+      .join('');
+
+    pagBar.innerHTML = `
+      <div class="pagination-info">
+        Showing <strong>${shownStart}–${shownEnd}</strong> of <strong>${totalItems}</strong> volumes
+      </div>
+      <div class="pagination-btns">
+        <button type="button" class="page-num-btn" id="mgmtPrevPageBtn" ${state.mgmtPage <= 1 ? 'disabled' : ''}>&larr; Prev</button>
+        ${pageBtnsHtml}
+        <button type="button" class="page-num-btn" id="mgmtNextPageBtn" ${state.mgmtPage >= totalPages ? 'disabled' : ''}>Next &rarr;</button>
+      </div>
+    `;
+
+    pagBar.querySelector('#mgmtPrevPageBtn')?.addEventListener('click', () => {
+      if (state.mgmtPage > 1) {
+        state.mgmtPage -= 1;
+        renderManagementInventory();
+      }
+    });
+    pagBar.querySelector('#mgmtNextPageBtn')?.addEventListener('click', () => {
+      if (state.mgmtPage < totalPages) {
+        state.mgmtPage += 1;
+        renderManagementInventory();
+      }
+    });
+    pagBar.querySelectorAll('.page-num-btn[data-page]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.mgmtPage = Number(btn.dataset.page);
+        renderManagementInventory();
+      });
+    });
+  }
 
   tbody.querySelectorAll('.js-mgmt-issue').forEach((btn) => {
     btn.addEventListener('click', () => openBorrowModal(Number(btn.dataset.id)));
@@ -1521,6 +1841,42 @@ document.addEventListener('DOMContentLoaded', async () => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
+  // Quick shortcuts into Structure Explorer
+  document.getElementById('heroOpenStructuresBtn')?.addEventListener('click', () => {
+    const q = document.getElementById('catalogSearchInput').value.trim();
+    if (q) state.structureProbeQuery = q;
+    switchTab('structures');
+  });
+  document.getElementById('benchInspectTreeBtn')?.addEventListener('click', () => {
+    const q = document.getElementById('catalogSearchInput').value.trim();
+    if (q) state.structureProbeQuery = q;
+    switchTab('structures');
+  });
+
+  // Structure Explorer internal controls
+  document.getElementById('refreshStructuresBtn')?.addEventListener('click', () => {
+    loadStructureExplorer(document.getElementById('structProbeInput')?.value || '');
+  });
+  document.getElementById('structRunProbeBtn')?.addEventListener('click', () => {
+    loadStructureExplorer(document.getElementById('structProbeInput')?.value || '');
+  });
+  document.getElementById('structClearProbeBtn')?.addEventListener('click', () => {
+    document.getElementById('structProbeInput').value = '';
+    loadStructureExplorer('');
+  });
+  document.getElementById('structProbeInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      loadStructureExplorer(e.target.value);
+    }
+  });
+  document.querySelectorAll('.js-struct-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const q = chip.dataset.probe || '';
+      document.getElementById('structProbeInput').value = q;
+      loadStructureExplorer(q);
+    });
+  });
+
   document.getElementById('brandHomeBtn').addEventListener('click', () => {
     switchTab('catalog');
     document.getElementById('catalogSearchInput').value = '';
@@ -1528,7 +1884,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   });
 
   // Quick-Query Prompt Chips
-  document.querySelectorAll('.prompt-chip').forEach((chip) => {
+  document.querySelectorAll('.quick-prompts-row .prompt-chip').forEach((chip) => {
     chip.addEventListener('click', () => {
       const inputEl = document.getElementById('catalogSearchInput');
       const fieldEl = document.getElementById('catalogSearchField');
@@ -1644,12 +2000,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     runSeedBookRecommendations()
   );
 
-  // Management & Circulation Buttons
+  // Management & Paginated Inventory Controls
   document.getElementById('openAddBookHeaderBtn').addEventListener('click', () => openAddBookModal());
   document.getElementById('openAddBookMgmtBtn').addEventListener('click', () => openAddBookModal());
   document.getElementById('openNewBorrowEntryBtn').addEventListener('click', () => openBorrowModal(null));
   document.getElementById('openBorrowDeskBtn').addEventListener('click', () => openBorrowModal(null));
-  document.getElementById('mgmtFilterInput').addEventListener('input', renderManagementInventory);
+  document.getElementById('mgmtFilterInput').addEventListener('input', () => {
+    state.mgmtPage = 1;
+    renderManagementInventory();
+  });
+  document.getElementById('mgmtPageSizeSelect')?.addEventListener('change', (e) => {
+    state.mgmtPageSize = Number(e.target.value) || 20;
+    state.mgmtPage = 1;
+    renderManagementInventory();
+  });
 
   // Live Autocomplete in Borrow Modal
   const borrowSearchInput = document.getElementById('borrowBookSearchInput');
@@ -1810,10 +2174,10 @@ async function runWebLookup() {
         <div class="web-item">
           <div>
             <strong>${escapeHtml(item.title)}</strong>
-            <div style="font-size:0.8rem; color:var(--text-secondary);">
+            <div style="font-size:0.82rem; color:var(--text-secondary);">
               ${escapeHtml(item.author)} • ${item.publish_year} • ISBN ${escapeHtml(item.isbn)}
             </div>
-            <div style="font-size:0.74rem; color:var(--text-muted);">
+            <div style="font-size:0.76rem; color:var(--text-muted);">
               Subjects: ${(item.keywords || []).map(escapeHtml).join(', ')}
             </div>
           </div>
